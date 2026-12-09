@@ -44,7 +44,7 @@ func TestDaysCutoff(t *testing.T) {
 }
 
 func TestLimitedDeleteUsesPublicBuilder(t *testing.T) {
-	sql, args, err := limitedDelete("mysql", "HUB_ALERT_LOG", "alertTimestamp", "default", "ts")
+	sql, args, err := limitedDelete("mysql", "HUB_ALERT_LOG", "alertTimestamp", "default", "ts", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,11 +57,11 @@ func TestLimitedDeleteUsesPublicBuilder(t *testing.T) {
 	if len(args) != 3 || args[0] != "default" || args[2] != deleteBatchSize {
 		t.Fatalf("args=%v", args)
 	}
-	oracle, _, err := limitedDelete("oracle", "HUB_ALERT_LOG", "alertTimestamp", "default", "ts")
+	oracle, _, err := limitedDelete("oracle", "HUB_ALERT_LOG", "alertTimestamp", "default", "ts", "", nil)
 	if err != nil || !strings.Contains(oracle, "ROWNUM") || strings.Contains(oracle, " IN (") {
 		t.Fatalf("oracle sql=%q err=%v", oracle, err)
 	}
-	if _, _, err := limitedDelete("mysql", "HUB_ALERT_LOG;DROP", "alertTimestamp", "default", "ts"); err == nil {
+	if _, _, err := limitedDelete("mysql", "HUB_ALERT_LOG;DROP", "alertTimestamp", "default", "ts", "", nil); err == nil {
 		t.Fatal("expected invalid table")
 	}
 }
@@ -123,5 +123,18 @@ func TestJobDue(t *testing.T) {
 	nextDay := start.Add(25 * time.Hour)
 	if !jobDue(nextDay, start.Add(time.Minute), time.Hour, "15:00") {
 		t.Fatal("next day after start time should be due")
+	}
+}
+
+func TestLimitedDeleteKeepsTerminalStatus(t *testing.T) {
+	sqlText, args, err := limitedDelete("mysql", "HUB_GW_ASYNC_FORWARD", "finishTime", "default", "ts", "status IN (?, ?)", []interface{}{"done", "failed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sqlText, "finishTime < ? AND status IN (?, ?)") {
+		t.Fatalf("sql=%s", sqlText)
+	}
+	if len(args) != 5 || args[2] != "done" || args[3] != "failed" {
+		t.Fatalf("args=%v", args)
 	}
 }

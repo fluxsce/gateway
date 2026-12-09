@@ -18,6 +18,9 @@ const (
 	ContextKeyRouteRewritePath      = "route_rewrite_path"       // 反向代理整段替换路径；静态托管不读
 	ContextKeyRouteEnableWebSocket  = "route_enable_websocket"   // 路由 WebSocket 标记（N 仍兼容允许升级）
 	ContextKeyRouteTimeout          = "route_timeout"            // 路由请求总超时(>0才覆盖代理)
+	ContextKeyAsyncForward          = "async_forward"            // 路由异步转发：先回调用方，再在后台转发
+	ContextKeyAsyncStatus           = "async_status"             // 异步转发回给调用方的 HTTP 状态码
+	ContextKeyAsyncBody             = "async_body"               // 异步转发回给调用方的报文，空则用默认 JSON
 	ContextKeyRouteRetryCount       = "route_retry_count"        // 路由重试次数
 	ContextKeyRouteRetryInterval    = "route_retry_interval"     // 路由重试间隔
 	ContextKeyServiceDefinitionID   = "service_definition_ids"   // 服务定义ID列表

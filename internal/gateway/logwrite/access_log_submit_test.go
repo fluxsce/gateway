@@ -15,10 +15,18 @@ import (
 
 // captureAccessWriter 记录 Write 调用，供提交队列测试使用。
 type captureAccessWriter struct {
-	cfg    *types.LogConfig
-	mu     sync.Mutex
-	logs   []*types.AccessLog
-	traces []*types.BackendTraceLog
+	cfg     *types.LogConfig
+	mu      sync.Mutex
+	logs    []*types.AccessLog
+	traces  []*types.BackendTraceLog
+	patched *backendPatch
+}
+
+type backendPatch struct {
+	tenantID       string
+	traceID        string
+	statusCode     int
+	responseTimeMs int
 }
 
 func newCaptureAccessWriter() *captureAccessWriter {
@@ -36,6 +44,13 @@ func (w *captureAccessWriter) Write(_ context.Context, log *types.AccessLog) err
 
 func (w *captureAccessWriter) UpdateAccessLog(context.Context, *types.AccessLog) (int64, error) {
 	return 0, nil
+}
+
+func (w *captureAccessWriter) PatchBackendStatus(_ context.Context, tenantID, traceID string, statusCode, responseTimeMs int) (int64, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.patched = &backendPatch{tenantID, traceID, statusCode, responseTimeMs}
+	return 1, nil
 }
 
 func (w *captureAccessWriter) BatchWrite(context.Context, []*types.AccessLog) error {
@@ -238,6 +253,23 @@ func TestUpdateLogWriterWaitsInflightWrite(t *testing.T) {
 	}
 	if hold.count() != 1 {
 		t.Fatalf("在途日志应写入旧 writer, got %d", hold.count())
+	}
+}
+
+func TestApplyAccessLogBackendStatusPatchesTrace(t *testing.T) {
+	const instanceID = "patch-backend-status"
+	writer := newCaptureAccessWriter()
+	if err := RegisterLogWriter(instanceID, writer); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = UnregisterLogWriter(instanceID) })
+
+	applyAccessLogBackendStatus(instanceID, "tenant-1", "trace-1", 502, 40)
+	writer.mu.Lock()
+	got := writer.patched
+	writer.mu.Unlock()
+	if got == nil || got.tenantID != "tenant-1" || got.traceID != "trace-1" || got.statusCode != 502 || got.responseTimeMs != 40 {
+		t.Fatalf("patched=%+v", got)
 	}
 }
 

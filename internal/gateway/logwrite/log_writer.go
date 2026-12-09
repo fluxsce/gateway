@@ -47,6 +47,10 @@ type LogWriter interface {
 	// 返回受影响逻辑行数：未找到记录时为 0（调用方可回退为 Insert）；非持久化写入器可固定返回 0。
 	UpdateAccessLog(ctx context.Context, log *types.AccessLog) (rowsAffected int64, err error)
 
+	// PatchBackendStatus 按 tenantId+traceId 回填主表后端状态码、后端耗时，并把总耗时加上后端耗时。
+	// 不改网关状态码，不增加重置次数。未找到行返回 0。无法改已写出内容的写入器返回 -1。
+	PatchBackendStatus(ctx context.Context, tenantID, traceID string, statusCode, responseTimeMs int) (rowsAffected int64, err error)
+
 	// BatchWrite 批量写入访问日志（主表）
 	BatchWrite(ctx context.Context, logs []*types.AccessLog) error
 
@@ -354,6 +358,39 @@ func WriteLog(instanceID string, gatewayCtx *core.Context) error {
 	// 这里不再统一写入，避免重复和混淆
 
 	return nil
+}
+
+// PatchAccessLogBackendStatus 在异步转发拿到上游状态码后回填主表。
+// 访问日志在接单时已经写入，当时还没有后端状态码。这里不改网关返回给调用方的状态码。
+// 总耗时改为接单耗时加上后端耗时。主表若仍在写入队列里，会再试两次。无法原地更新的写入器直接返回。
+func PatchAccessLogBackendStatus(instanceID, tenantID, traceID string, statusCode, responseTimeMs int) {
+	if statusCode <= 0 || instanceID == "" || tenantID == "" || traceID == "" {
+		return
+	}
+	go applyAccessLogBackendStatus(instanceID, tenantID, traceID, statusCode, responseTimeMs)
+}
+
+func applyAccessLogBackendStatus(instanceID, tenantID, traceID string, statusCode, responseTimeMs int) {
+	waits := []time.Duration{0, 200 * time.Millisecond, 500 * time.Millisecond}
+	for _, wait := range waits {
+		if wait > 0 {
+			time.Sleep(wait)
+		}
+		writer, release, err := acquireLogWriter(instanceID)
+		if err != nil {
+			return
+		}
+		rows, err := writer.PatchBackendStatus(context.Background(), tenantID, traceID, statusCode, responseTimeMs)
+		release()
+		if err != nil {
+			logger.Warn("回填异步转发后端状态码失败", "traceId", traceID, "error", err.Error())
+			return
+		}
+		if rows < 0 || rows > 0 {
+			return
+		}
+	}
+	logger.Warn("访问日志尚未落库，后端状态码未回填", "traceId", traceID, "status", statusCode)
 }
 
 // FlushLogWriter 刷新指定实例写入器的缓冲区

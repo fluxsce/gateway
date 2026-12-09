@@ -1,0 +1,58 @@
+export default {
+  moduleName: '异步转发',
+  hint: '这里列出已经入队的转发。待投递和投递中的任务会保留，已完成和失败的行按环境设置里的保留天数清理。列表不显示请求正文。',
+  summary: {
+    workers: '工作线程',
+    pending: '待投递',
+    running: '投递中',
+    done: '已完成',
+    failed: '失败',
+  },
+  chart: {
+    total: '合计',
+    empty: '暂无任务',
+    process: '本进程',
+  },
+  search: {
+    status: '状态',
+    traceId: '追踪ID',
+    instance: '实例ID',
+    all: '全部',
+  },
+  status: {
+    pending: '待投递',
+    running: '投递中',
+    done: '已完成',
+    failed: '失败',
+  },
+  columns: {
+    forwardId: '任务ID',
+    traceId: '追踪ID',
+    instance: '实例',
+    status: '状态',
+    owner: '持有节点',
+    attempt: '次数',
+    timeoutMs: '超时(毫秒)',
+    addTime: '入队时间',
+    finishTime: '完成时间',
+    lastError: '最后错误',
+  },
+  menu: {
+    view: '查看',
+  },
+  dialog: {
+    title: '异步转发详情',
+    method: '方法',
+    url: '地址',
+    bodyBytes: '正文字节',
+    header: '请求头',
+    lastError: '最后错误',
+    startTime: '开始时间',
+    expireTime: '占用到期',
+    timeoutMs: '超时(毫秒)',
+  },
+  message: {
+    queryFailed: '查询异步转发失败',
+    detailFailed: '读取异步转发失败',
+  },
+}

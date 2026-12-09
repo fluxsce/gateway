@@ -11,6 +11,7 @@ import type {
   EnvSettings,
   EnvVarItem,
   EnvVarsSettings,
+  AsyncForwardSettings,
   RetentionJobSettings,
   RetentionSettings,
   WebTimeoutSettings,
@@ -23,6 +24,7 @@ const emptyRetention = (): RetentionSettings => ({
   clusterEventDays: 1,
   metricsDays: 30,
   gatewayLogDefaultDays: 30,
+  asyncForwardDays: 7,
   currentVersion: 0,
 })
 
@@ -30,6 +32,11 @@ const emptyRetentionJob = (): RetentionJobSettings => ({
   enabled: true,
   intervalMinutes: 60,
   startTime: '',
+  currentVersion: 0,
+})
+
+const emptyAsyncForward = (): AsyncForwardSettings => ({
+  workers: 4,
   currentVersion: 0,
 })
 
@@ -56,10 +63,12 @@ export function useEnvironmentSettings() {
   const loading = ref(false)
   const savingRetention = ref(false)
   const savingRetentionJob = ref(false)
+  const savingAsyncForward = ref(false)
   const savingWebTimeout = ref(false)
   const savingEnvVar = ref(false)
   const retention = reactive(emptyRetention())
   const retentionJob = reactive(emptyRetentionJob())
+  const asyncForward = reactive(emptyAsyncForward())
   const webTimeout = reactive(emptyWebTimeout())
   const envVars = reactive(emptyEnvVars())
 
@@ -68,6 +77,7 @@ export function useEnvironmentSettings() {
   const applySettings = (data: EnvSettings | null) => {
     Object.assign(retention, emptyRetention(), data?.retention || {})
     Object.assign(retentionJob, emptyRetentionJob(), data?.retentionJob || {})
+    Object.assign(asyncForward, emptyAsyncForward(), data?.asyncForward || {})
     Object.assign(webTimeout, emptyWebTimeout(), data?.webTimeout || {})
     Object.assign(envVars, emptyEnvVars(), {
       items: data?.envVars?.items || [],
@@ -94,6 +104,7 @@ export function useEnvironmentSettings() {
   const savingRef = (groupCode: EnvSettingGroupCode) => {
     if (groupCode === 'retention') return savingRetention
     if (groupCode === 'retentionJob') return savingRetentionJob
+    if (groupCode === 'asyncForward') return savingAsyncForward
     return savingWebTimeout
   }
 
@@ -108,6 +119,7 @@ export function useEnvironmentSettings() {
         clusterEventDays: retention.clusterEventDays,
         metricsDays: retention.metricsDays,
         gatewayLogDefaultDays: retention.gatewayLogDefaultDays,
+        asyncForwardDays: retention.asyncForwardDays,
       }
     }
     if (groupCode === 'retentionJob') {
@@ -117,6 +129,13 @@ export function useEnvironmentSettings() {
         enabled: retentionJob.enabled,
         intervalMinutes: retentionJob.intervalMinutes,
         startTime: retentionJob.startTime || '',
+      }
+    }
+    if (groupCode === 'asyncForward') {
+      return {
+        groupCode,
+        currentVersion: asyncForward.currentVersion,
+        workers: asyncForward.workers,
       }
     }
     return {
@@ -154,6 +173,8 @@ export function useEnvironmentSettings() {
           retention.currentVersion = saved.currentVersion
         } else if (groupCode === 'retentionJob') {
           retentionJob.currentVersion = saved.currentVersion
+        } else if (groupCode === 'asyncForward') {
+          asyncForward.currentVersion = saved.currentVersion
         } else {
           webTimeout.currentVersion = saved.currentVersion
           if (typeof saved.cipherEnabled === 'boolean') {
@@ -249,11 +270,13 @@ export function useEnvironmentSettings() {
     loading,
     retention,
     retentionJob,
+    asyncForward,
     webTimeout,
     envVars,
     canEdit,
     savingRetention,
     savingRetentionJob,
+    savingAsyncForward,
     savingWebTimeout,
     savingEnvVar,
     fetchSettings,

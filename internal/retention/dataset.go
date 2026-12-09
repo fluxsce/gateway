@@ -13,6 +13,9 @@ type Dataset struct {
 	Table   string
 	TimeCol string
 	Cutoff  func(tenantId string) (time.Time, bool)
+	// ExtraWhere 是追加在时间条件后的固定谓词，占位符用 ?。参数由 ExtraArgs 提供。
+	ExtraWhere string
+	ExtraArgs  []interface{}
 }
 
 // DaysCutoff 按保留天数计算截止时间，天数小于等于 0 则跳过。
@@ -46,6 +49,16 @@ func Datasets() []Dataset {
 			TimeCol: "addTime",
 			Cutoff: DaysCutoff(func(tenantId string) int {
 				return syssetting.GetRetention(tenantId).TaskLogDays
+			}),
+		},
+		{
+			Name:       "async-forward",
+			Table:      "HUB_GW_ASYNC_FORWARD",
+			TimeCol:    "finishTime",
+			ExtraWhere: "status IN (?, ?)",
+			ExtraArgs:  []interface{}{"done", "failed"},
+			Cutoff: DaysCutoff(func(tenantId string) int {
+				return syssetting.GetRetention(tenantId).AsyncForwardDays
 			}),
 		},
 		{

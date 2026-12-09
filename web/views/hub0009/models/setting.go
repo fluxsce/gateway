@@ -34,6 +34,8 @@ type SaveSettingRequest struct {
 	ClusterEventDays      int    `json:"clusterEventDays" form:"clusterEventDays"`
 	MetricsDays           int    `json:"metricsDays" form:"metricsDays"`
 	GatewayLogDefaultDays int    `json:"gatewayLogDefaultDays" form:"gatewayLogDefaultDays"`
+	AsyncForwardDays      int    `json:"asyncForwardDays" form:"asyncForwardDays"`
+	Workers               int    `json:"workers" form:"workers"`
 	Enabled               bool   `json:"enabled" form:"enabled"`
 	IntervalMinutes       int    `json:"intervalMinutes" form:"intervalMinutes"`
 	StartTime             string `json:"startTime" form:"startTime"`
@@ -48,6 +50,7 @@ type SaveSettingRequest struct {
 type EnvSettingsResponse struct {
 	Retention    RetentionView    `json:"retention"`
 	RetentionJob RetentionJobView `json:"retentionJob"`
+	AsyncForward AsyncForwardView `json:"asyncForward"`
 	WebTimeout   WebTimeoutView   `json:"webTimeout"`
 	EnvVars      EnvVarsView      `json:"envVars"`
 }
@@ -60,7 +63,14 @@ type RetentionView struct {
 	ClusterEventDays      int `json:"clusterEventDays"`
 	MetricsDays           int `json:"metricsDays"`
 	GatewayLogDefaultDays int `json:"gatewayLogDefaultDays"`
+	AsyncForwardDays      int `json:"asyncForwardDays"`
 	CurrentVersion        int `json:"currentVersion"`
+}
+
+// AsyncForwardView 异步转发工作线程回显，带乐观锁版本。
+type AsyncForwardView struct {
+	Workers        int `json:"workers"`
+	CurrentVersion int `json:"currentVersion"`
 }
 
 // RetentionJobView 归档任务回显，带乐观锁版本。

@@ -163,6 +163,29 @@ func (w *DBWriter) UpdateAccessLog(ctx context.Context, log *types.AccessLog) (i
 	return rows, nil
 }
 
+// PatchBackendStatus 回填异步转发完成后的后端状态码、后端耗时，并把总耗时加上后端耗时。
+func (w *DBWriter) PatchBackendStatus(ctx context.Context, tenantID, traceID string, statusCode, responseTimeMs int) (int64, error) {
+	if w.closed.Load() {
+		return 0, fmt.Errorf("writer is closed")
+	}
+	if tenantID == "" || traceID == "" || statusCode <= 0 {
+		return 0, fmt.Errorf("tenantId, traceId and statusCode required")
+	}
+	set := "backendStatusCode = ?"
+	args := []interface{}{statusCode}
+	if responseTimeMs > 0 {
+		set += ", backendResponseTimeMs = ?, totalProcessingTimeMs = totalProcessingTimeMs + ?"
+		args = append(args, responseTimeMs, responseTimeMs)
+	}
+	query := "UPDATE HUB_GW_ACCESS_LOG SET " + set + " WHERE tenantId = ? AND traceId = ? AND activeFlag = 'Y'"
+	args = append(args, tenantID, traceID)
+	rows, err := w.db.Exec(ctx, query, args, true)
+	if err != nil {
+		return 0, fmt.Errorf("patch backend status: %w", err)
+	}
+	return rows, nil
+}
+
 // Write 写入单条访问日志
 // 根据配置决定是同步写入数据库还是放入异步队列
 //

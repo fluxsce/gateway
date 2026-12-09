@@ -207,6 +207,18 @@ export function useRouteConfigPage(
     // 历史路由未配置或非 Y 时默认关闭；仅 "Y" 开启覆盖
     const overrideFlag = getByNamePath(formData, 'routeMetadata.overrideProxyTimeout')
     setByNamePath(formData, 'routeMetadata.overrideProxyTimeout', overrideFlag === 'Y' ? 'Y' : 'N')
+    const asyncFlag = getByNamePath(formData, 'routeMetadata.asyncForward')
+    setByNamePath(formData, 'routeMetadata.asyncForward', asyncFlag === 'Y' ? 'Y' : 'N')
+    setByNamePath(
+      formData,
+      'routeMetadata.asyncStatusCode',
+      normalizeAsyncStatusCode(getByNamePath(formData, 'routeMetadata.asyncStatusCode')),
+    )
+    setByNamePath(
+      formData,
+      'routeMetadata.asyncResponseBody',
+      normalizeAsyncResponseBody(getByNamePath(formData, 'routeMetadata.asyncResponseBody')),
+    )
 
     if (route.backendType === BackendType.REDIRECT) {
       formData.backendType = BackendType.REDIRECT
@@ -320,8 +332,6 @@ export function useRouteConfigPage(
         finalData.allowedMethods = JSON.stringify(finalData.allowedMethods) as any
       }
 
-      // 将 routeMetadata 转换为 JSON 字符串（后端存储为 JSON 字符串）
-      finalData.routeMetadata = JSON.stringify(routeMetadataObj) as any
       finalData.backendType = backendType
       if (
         backendType === BackendType.STATIC ||
@@ -329,7 +339,21 @@ export function useRouteConfigPage(
         backendType === BackendType.MOCK
       ) {
         finalData.serviceDefinitionId = ''
+        routeMetadataObj.asyncForward = 'N'
       }
+      routeMetadataObj.asyncStatusCode = normalizeAsyncStatusCode(routeMetadataObj.asyncStatusCode)
+      routeMetadataObj.asyncResponseBody = normalizeAsyncResponseBody(routeMetadataObj.asyncResponseBody)
+      const asyncBody = String(routeMetadataObj.asyncResponseBody || '')
+      if (asyncBody.includes('\u0000')) {
+        message.warning('异步响应报文不能包含空字符')
+        return false
+      }
+      if (new TextEncoder().encode(asyncBody).length > 32768) {
+        message.warning('异步响应报文不能超过 32KB')
+        return false
+      }
+      // 将 routeMetadata 转换为 JSON 字符串（后端存储为 JSON 字符串）
+      finalData.routeMetadata = JSON.stringify(routeMetadataObj) as any
       if (backendType === BackendType.REDIRECT) {
         finalData.redirectStatus = normalizeRedirectStatus(formData.redirectStatus)
         finalData.redirectLocation = String(formData.redirectLocation || '').trim()
@@ -595,6 +619,23 @@ export function useRouteConfigPage(
     openViewDialog,
     closeFormDialog,
   }
+}
+
+/** 异步接单报文。非字符串或空白视为未配置。 */
+function normalizeAsyncResponseBody(value: unknown): string {
+  if (typeof value !== 'string') {
+    return ''
+  }
+  return value.trim()
+}
+
+/** 异步接单状态码。未填或越界时用 202。 */
+function normalizeAsyncStatusCode(value: unknown): number {
+  const code = Number(value)
+  if (!Number.isInteger(code) || code < 100 || code > 599) {
+    return 202
+  }
+  return code
 }
 
 /**

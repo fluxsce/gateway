@@ -176,6 +176,13 @@ type RouteConfig struct {
 	// OverrideProxyTimeout 为true时，timeoutMs/重试才可覆盖代理；默认 false 兼容历史。
 	// 仅当 routeMetadata.overrideProxyTimeout 精确为 "Y" 时开启。
 	OverrideProxyTimeout bool `json:"override_proxy_timeout,omitempty" yaml:"override_proxy_timeout,omitempty" mapstructure:"override_proxy_timeout,omitempty"`
+	// AsyncForward 为 true 时，服务代理先向调用方返回 AsyncStatus，再在后台转发。
+	// 仅当 routeMetadata.asyncForward 精确为 "Y" 时开启。静态、重定向、Mock 不能开启。
+	AsyncForward bool `json:"async_forward,omitempty" yaml:"async_forward,omitempty" mapstructure:"async_forward,omitempty"`
+	// AsyncStatus 是异步接单时回给调用方的 HTTP 状态码。未配置或不在 100–599 时用 202。
+	AsyncStatus int `json:"async_status,omitempty" yaml:"async_status,omitempty" mapstructure:"async_status,omitempty"`
+	// AsyncBody 是异步接单时回给调用方的报文。空则使用默认 JSON。可用 ${traceId}、${path}。
+	AsyncBody string `json:"async_body,omitempty" yaml:"async_body,omitempty" mapstructure:"async_body,omitempty"`
 	// WebSocketPolicyConfigured 标记数据库路由已显式提供WebSocket开关。
 	WebSocketPolicyConfigured bool `json:"-" yaml:"-" mapstructure:"-"`
 
@@ -473,6 +480,13 @@ func (r *Route) Handle(ctx *core.Context) bool {
 	}
 	if r.isMockBackend() {
 		return r.writeMock(ctx)
+	}
+	if r.config.AsyncForward {
+		ctx.Set(constants.ContextKeyAsyncForward, true)
+		ctx.Set(constants.ContextKeyAsyncStatus, normalizeAsyncStatus(r.config.AsyncStatus))
+		if body := strings.TrimSpace(r.config.AsyncBody); body != "" {
+			ctx.Set(constants.ContextKeyAsyncBody, body)
+		}
 	}
 
 	// 标记请求为已路由
@@ -793,7 +807,36 @@ func (config *RouteConfig) validateBackend() error {
 			return fmt.Errorf("service ID, service IDs, or static host config must be configured")
 		}
 	}
+	if config.AsyncForward {
+		if config.AsyncStatus != 0 && (config.AsyncStatus < 100 || config.AsyncStatus > 599) {
+			return fmt.Errorf("async status code must be between 100 and 599")
+		}
+		if len(config.AsyncBody) > asyncResponseBodyMax {
+			return fmt.Errorf("async response body must be at most %d bytes", asyncResponseBodyMax)
+		}
+		if strings.ContainsRune(config.AsyncBody, 0) {
+			return fmt.Errorf("async response body must not contain NUL")
+		}
+		switch strings.TrimSpace(config.BackendType) {
+		case BackendTypeStatic, BackendTypeRedirect, BackendTypeMock:
+			return fmt.Errorf("async forward requires proxy backend")
+		}
+		if !hasService {
+			return fmt.Errorf("async forward requires a service")
+		}
+	}
 	return nil
+}
+
+// asyncResponseBodyMax 是异步接单报文的字节上限。报文存在路由元数据里。
+const asyncResponseBodyMax = 32 * 1024
+
+// normalizeAsyncStatus 把未配置或越界的状态码收成 202。
+func normalizeAsyncStatus(code int) int {
+	if code < 100 || code > 599 {
+		return 202
+	}
+	return code
 }
 
 // Clone 克隆配置

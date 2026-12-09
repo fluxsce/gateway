@@ -1,0 +1,58 @@
+export default {
+  moduleName: 'Async forward',
+  hint: 'Queued forwards. Pending and running jobs stay. Finished and failed rows are removed after the retention days in environment settings. The list does not include the request body.',
+  summary: {
+    workers: 'Workers',
+    pending: 'Pending',
+    running: 'Running',
+    done: 'Done',
+    failed: 'Failed',
+  },
+  chart: {
+    total: 'Total',
+    empty: 'No jobs',
+    process: 'This process',
+  },
+  search: {
+    status: 'Status',
+    traceId: 'Trace ID',
+    instance: 'Instance ID',
+    all: 'All',
+  },
+  status: {
+    pending: 'Pending',
+    running: 'Running',
+    done: 'Done',
+    failed: 'Failed',
+  },
+  columns: {
+    forwardId: 'Job ID',
+    traceId: 'Trace ID',
+    instance: 'Instance',
+    status: 'Status',
+    owner: 'Owner',
+    attempt: 'Attempts',
+    timeoutMs: 'Timeout (ms)',
+    addTime: 'Queued at',
+    finishTime: 'Finished at',
+    lastError: 'Last error',
+  },
+  menu: {
+    view: 'View',
+  },
+  dialog: {
+    title: 'Async forward detail',
+    method: 'Method',
+    url: 'URL',
+    bodyBytes: 'Body bytes',
+    header: 'Headers',
+    lastError: 'Last error',
+    startTime: 'Started at',
+    expireTime: 'Lease until',
+    timeoutMs: 'Timeout (ms)',
+  },
+  message: {
+    queryFailed: 'Failed to query async forwards',
+    detailFailed: 'Failed to load async forward',
+  },
+}

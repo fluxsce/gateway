@@ -21,6 +21,8 @@ const (
 	GroupWebTimeout = "webTimeout"
 	// GroupEnvVars 租户级全局环境变量，供网关过滤器等引用 ${NAME}。
 	GroupEnvVars = "envVars"
+	// GroupAsyncForward 异步转发工作线程。进程级，保存后由工作器自行增减线程。
+	GroupAsyncForward = "asyncForward"
 )
 
 const (
@@ -33,6 +35,9 @@ const (
 	minJobIntervalMinutes = 1
 	maxJobIntervalMinutes = 10080 // 最长 7 天，与调度 tick（1 分钟）对齐
 	defaultJobIntervalMin = 60    // 与原先默认每小时一致
+	minAsyncWorkers       = 1
+	maxAsyncWorkers       = 32
+	defaultAsyncWorkers   = 4
 	defaultSessionHr      = 12
 	defaultRequestSec     = 120
 	// PageSizeFloor 每页条数下限。
@@ -53,6 +58,13 @@ type RetentionSettings struct {
 	ClusterEventDays      int `json:"clusterEventDays"`
 	MetricsDays           int `json:"metricsDays"`
 	GatewayLogDefaultDays int `json:"gatewayLogDefaultDays"`
+	// AsyncForwardDays 已完成或失败的异步转发保留天数。待投递和投递中的行不按此清理。
+	AsyncForwardDays int `json:"asyncForwardDays"`
+}
+
+// AsyncForwardSettings 异步转发工作线程。进程级，同一行仍只有一个线程能抢到。
+type AsyncForwardSettings struct {
+	Workers int `json:"workers"`
 }
 
 // RetentionJobSettings 归档任务调度。进程级：启停、间隔、每天开始时刻。
@@ -88,7 +100,13 @@ func DefaultRetention() RetentionSettings {
 		ClusterEventDays:      1,
 		MetricsDays:           30,
 		GatewayLogDefaultDays: 30,
+		AsyncForwardDays:      7,
 	}
+}
+
+// DefaultAsyncForward 返回异步转发缺省值：4 个工作线程。
+func DefaultAsyncForward() AsyncForwardSettings {
+	return AsyncForwardSettings{Workers: defaultAsyncWorkers}
 }
 
 // DefaultRetentionJob 返回归档任务缺省值：开启、每 60 分钟、不限制开始时刻。
@@ -124,6 +142,16 @@ func ParseRetention(content string) RetentionSettings {
 	return mergeRetention(v)
 }
 
+// ParseAsyncForward 解析异步转发 JSON，缺字段或越界时收成默认值。
+func ParseAsyncForward(content string) AsyncForwardSettings {
+	v := DefaultAsyncForward()
+	if content == "" {
+		return v
+	}
+	_ = json.Unmarshal([]byte(content), &v)
+	return mergeAsyncForward(v)
+}
+
 // ParseRetentionJob 解析归档任务 JSON。缺 enabled 时保持默认开启。
 func ParseRetentionJob(content string) RetentionJobSettings {
 	v := DefaultRetentionJob()
@@ -156,11 +184,20 @@ func ValidateRetention(v RetentionSettings) error {
 		{"集群事件", v.ClusterEventDays},
 		{"指标数据", v.MetricsDays},
 		{"网关日志默认", v.GatewayLogDefaultDays},
+		{"异步转发", v.AsyncForwardDays},
 	}
 	for _, c := range checks {
 		if c.days < minRetentionDays || c.days > maxRetentionDays {
 			return fmt.Errorf("%s保留天数须在 %d-%d 之间", c.name, minRetentionDays, maxRetentionDays)
 		}
+	}
+	return nil
+}
+
+// ValidateAsyncForward 校验工作线程数是否在允许区间。
+func ValidateAsyncForward(v AsyncForwardSettings) error {
+	if v.Workers < minAsyncWorkers || v.Workers > maxAsyncWorkers {
+		return fmt.Errorf("异步转发工作线程须在 %d-%d 之间", minAsyncWorkers, maxAsyncWorkers)
 	}
 	return nil
 }
@@ -257,7 +294,14 @@ func PrepareWebTimeout(req, existing, global WebTimeoutSettings) (WebTimeoutSett
 
 // KnownGroupCodes 返回当前已实现的分组编码，供加载与校验使用。
 func KnownGroupCodes() []string {
-	return []string{GroupRetention, GroupRetentionJob, GroupWebTimeout, GroupEnvVars}
+	return []string{GroupRetention, GroupRetentionJob, GroupAsyncForward, GroupWebTimeout, GroupEnvVars}
+}
+
+func mergeAsyncForward(v AsyncForwardSettings) AsyncForwardSettings {
+	if v.Workers < minAsyncWorkers || v.Workers > maxAsyncWorkers {
+		v.Workers = defaultAsyncWorkers
+	}
+	return v
 }
 
 func mergeRetention(v RetentionSettings) RetentionSettings {
@@ -279,6 +323,9 @@ func mergeRetention(v RetentionSettings) RetentionSettings {
 	}
 	if v.GatewayLogDefaultDays <= 0 {
 		v.GatewayLogDefaultDays = d.GatewayLogDefaultDays
+	}
+	if v.AsyncForwardDays <= 0 {
+		v.AsyncForwardDays = d.AsyncForwardDays
 	}
 	return v
 }

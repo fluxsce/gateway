@@ -15,6 +15,7 @@ type store struct {
 	mu           sync.RWMutex
 	retention    map[string]RetentionSettings
 	retentionJob map[string]RetentionJobSettings
+	asyncForward map[string]AsyncForwardSettings
 	webTimeout   map[string]WebTimeoutSettings
 	envVars      map[string]map[string]string
 }
@@ -22,6 +23,7 @@ type store struct {
 var global = &store{
 	retention:    make(map[string]RetentionSettings),
 	retentionJob: make(map[string]RetentionJobSettings),
+	asyncForward: make(map[string]AsyncForwardSettings),
 	webTimeout:   make(map[string]WebTimeoutSettings),
 	envVars:      make(map[string]map[string]string),
 }
@@ -75,6 +77,30 @@ func GetRetentionJob(tenantId string) RetentionJobSettings {
 		return v
 	}
 	return DefaultRetentionJob()
+}
+
+// GetAsyncForward 返回租户异步转发设置。未加载过该租户时返回默认值。
+func GetAsyncForward(tenantId string) AsyncForwardSettings {
+	tenantId = normTenant(tenantId)
+	global.mu.RLock()
+	defer global.mu.RUnlock()
+	if v, ok := global.asyncForward[tenantId]; ok {
+		return v
+	}
+	return DefaultAsyncForward()
+}
+
+// GetAsyncForwardForSchedule 异步转发的进程级线程数。优先 default 租户已缓存值，否则用任意已加载租户。
+func GetAsyncForwardForSchedule() AsyncForwardSettings {
+	global.mu.RLock()
+	defer global.mu.RUnlock()
+	if v, ok := global.asyncForward[defaultTenantID]; ok {
+		return v
+	}
+	for _, v := range global.asyncForward {
+		return v
+	}
+	return DefaultAsyncForward()
 }
 
 // GetWebTimeout 返回租户 Web 超时。未加载过该租户时返回默认值。
@@ -134,6 +160,14 @@ func PutRetentionJob(tenantId string, v RetentionJobSettings) {
 	global.retentionJob[tenantId] = mergeRetentionJob(v)
 }
 
+// PutAsyncForward 写入租户异步转发缓存，保存成功后由 hub0009 调用。
+func PutAsyncForward(tenantId string, v AsyncForwardSettings) {
+	tenantId = normTenant(tenantId)
+	global.mu.Lock()
+	defer global.mu.Unlock()
+	global.asyncForward[tenantId] = mergeAsyncForward(v)
+}
+
 // PutWebTimeout 写入租户 Web 超时缓存，保存成功后由 hub0009 调用。
 // 写入后通知已注册的 HTTP 服务端，使 Read/Write 超时与 axios 使用同一秒数。
 func PutWebTimeout(tenantId string, v WebTimeoutSettings) {
@@ -179,6 +213,8 @@ func ApplyGroup(tenantId, groupCode, content string) {
 		PutRetention(tenantId, ParseRetention(content))
 	case GroupRetentionJob:
 		PutRetentionJob(tenantId, ParseRetentionJob(content))
+	case GroupAsyncForward:
+		PutAsyncForward(tenantId, ParseAsyncForward(content))
 	case GroupWebTimeout:
 		PutWebTimeout(tenantId, ParseWebTimeout(content))
 	case GroupEnvVars:
@@ -195,6 +231,9 @@ func KnownTenantIDs() []string {
 		seen[k] = struct{}{}
 	}
 	for k := range global.retentionJob {
+		seen[k] = struct{}{}
+	}
+	for k := range global.asyncForward {
 		seen[k] = struct{}{}
 	}
 	for k := range global.webTimeout {

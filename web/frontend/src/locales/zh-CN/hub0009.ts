@@ -3,6 +3,7 @@ export default {
   tabs: {
     retention: '归档策略',
     retentionJob: '归档任务',
+    asyncForward: '异步转发',
     webTimeout: 'Web访问',
     envVars: '全局环境变量',
     health: '系统健康',
@@ -12,6 +13,7 @@ export default {
     days: '天',
     seconds: '秒',
     minutes: '分钟',
+    threads: '个',
     hours: '小时',
     rows: '条',
     refresh: '刷新',
@@ -35,6 +37,8 @@ export default {
     metricsDaysDesc: '系统监控指标保留天数',
     gatewayLogDefaultDays: '网关日志默认',
     gatewayLogDefaultDaysDesc: '仅用于新建网关实例的默认保留天数',
+    asyncForwardDays: '异步转发',
+    asyncForwardDaysDesc: '已完成或失败的异步转发保留天数，待投递和投递中的任务不会删除',
   },
   retentionJob: {
     hint: '控制统一清理任务。关闭「启用归档」后停止删除过期数据。填写开始时间则每天该时刻执行一轮；留空则按间隔反复执行。',
@@ -45,6 +49,11 @@ export default {
     startTime: '开始时间',
     startTimeDesc: '每天在该时刻执行一轮；留空则只按间隔反复执行',
     startTimePlaceholder: '留空按间隔',
+  },
+  asyncForward: {
+    hint: '每个进程同时投递的线程数。保存在这里，约一秒后各节点按 default 租户的值调整。同一行仍然只有一个线程能抢到。',
+    workers: '工作线程',
+    workersDesc: '范围 1–32，默认 4。调大后可以同时投递更多不同的任务',
   },
   webTimeout: {
     hint: '接口超时同时作用于浏览器 axios 与管理端 HTTP 读/写超时。会话有效期影响新登录和活跃续期。密文传输使用一对 RSA 钥，入库后全集群共用，登录、改密、建用户的口令字段不再出现明文。局域网 HTTP 也可加密，不依赖浏览器 Web Crypto。',

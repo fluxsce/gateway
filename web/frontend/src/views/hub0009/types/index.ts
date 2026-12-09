@@ -5,6 +5,7 @@ export interface RetentionSettings {
   clusterEventDays: number
   metricsDays: number
   gatewayLogDefaultDays: number
+  asyncForwardDays: number
   currentVersion: number
 }
 
@@ -12,6 +13,11 @@ export interface RetentionJobSettings {
   enabled: boolean
   intervalMinutes: number
   startTime: string
+  currentVersion: number
+}
+
+export interface AsyncForwardSettings {
+  workers: number
   currentVersion: number
 }
 
@@ -42,6 +48,7 @@ export interface EnvVarsSettings {
 export interface EnvSettings {
   retention: RetentionSettings
   retentionJob: RetentionJobSettings
+  asyncForward: AsyncForwardSettings
   webTimeout: WebTimeoutSettings
   envVars: EnvVarsSettings
 }
@@ -87,11 +94,12 @@ export interface SystemHealth {
   items: HealthItem[]
 }
 
-export type EnvSettingGroupCode = 'retention' | 'retentionJob' | 'webTimeout'
+export type EnvSettingGroupCode = 'retention' | 'retentionJob' | 'asyncForward' | 'webTimeout'
 
 export interface SaveEnvSettingPayload
   extends Partial<RetentionSettings>,
     Partial<RetentionJobSettings>,
+    Partial<AsyncForwardSettings>,
     Partial<WebTimeoutSettings> {
   groupCode: EnvSettingGroupCode
   currentVersion: number

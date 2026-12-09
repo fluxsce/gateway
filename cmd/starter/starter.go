@@ -184,6 +184,9 @@ func initializeAndStartApplication() error {
 		// 不返回错误，允许应用继续启动
 	}
 
+	// 异步转发工作器与网关实例分开启动。实例只负责入队和登记当前代理。
+	appinit.StartAsyncForward(appContext)
+
 	// 初始化pprof服务
 	if err := appinit.InitPprofService(appContext); err != nil {
 		return huberrors.WrapError(err, "初始化pprof服务失败")
@@ -331,6 +334,7 @@ func stopApplication() {
 	shutdownCtx, shutdownCancel := newShutdownContext()
 	defer shutdownCancel()
 
+	appinit.StopAsyncForward()
 	appinit.StopRetention()
 
 	// 停止pprof服务

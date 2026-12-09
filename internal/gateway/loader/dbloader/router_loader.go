@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -182,6 +183,11 @@ func (loader *RouterConfigLoader) LoadRoutes(ctx context.Context, instanceId str
 				}
 				routeConfig.OverrideProxyTimeout = metadataEnabledFlag(routeMetadata,
 					"overrideProxyTimeout", "override_proxy_timeout")
+				routeConfig.AsyncForward = metadataEnabledFlag(routeMetadata,
+					"asyncForward", "async_forward")
+				routeConfig.AsyncStatus = normalizeAsyncStatus(metadataInt(routeMetadata, 202,
+					"asyncStatusCode", "async_status_code"))
+				routeConfig.AsyncBody = metadataString(routeMetadata, "asyncResponseBody", "async_response_body")
 
 				// 如果是多服务模式，从 routeMetadata 中提取多服务配置
 				if len(routeConfig.ServiceIDs) > 0 {
@@ -284,6 +290,60 @@ func metadataEnabledFlag(metadata map[string]interface{}, keys ...string) bool {
 		return strings.TrimSpace(text) == "Y"
 	}
 	return false
+}
+
+// metadataString 读取路由元数据里的字符串。非字符串视为空。
+func metadataString(metadata map[string]interface{}, keys ...string) string {
+	for _, key := range keys {
+		value, exists := metadata[key]
+		if !exists || value == nil {
+			continue
+		}
+		text, ok := value.(string)
+		if !ok {
+			return ""
+		}
+		return strings.TrimSpace(text)
+	}
+	return ""
+}
+
+// metadataInt 读取路由元数据里的整数。JSON 数字在 map 里是 float64。
+func metadataInt(metadata map[string]interface{}, fallback int, keys ...string) int {
+	for _, key := range keys {
+		value, exists := metadata[key]
+		if !exists || value == nil {
+			continue
+		}
+		switch n := value.(type) {
+		case float64:
+			return int(n)
+		case int:
+			return n
+		case int64:
+			return int(n)
+		case json.Number:
+			parsed, err := n.Int64()
+			if err == nil {
+				return int(parsed)
+			}
+		case string:
+			parsed, err := strconv.Atoi(strings.TrimSpace(n))
+			if err == nil {
+				return parsed
+			}
+		}
+		return fallback
+	}
+	return fallback
+}
+
+// normalizeAsyncStatus 把未配置或越界的状态码收成 202。
+func normalizeAsyncStatus(code int) int {
+	if code < 100 || code > 599 {
+		return 202
+	}
+	return code
 }
 
 // LoadRouteAssertionGroup 加载路由断言组配置

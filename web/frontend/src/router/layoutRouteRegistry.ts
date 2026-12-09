@@ -313,6 +313,18 @@ export const GATEWAY_LAYOUT_ROUTE_TREE: GatewayAppRoute[] = [
           moduleName: 'hub0023',
         },
       },
+      {
+        kind: 'leaf',
+        path: 'asyncForwardMonitor',
+        name: 'asyncForwardMonitor',
+        component: () => import('@/views/hub0024/AsyncForwardMonitor.vue'),
+        meta: {
+          title: '异步转发',
+          requiresAuth: true,
+          icon: 'upload-cloud',
+          moduleName: 'hub0024',
+        },
+      },
     ],
   },
   {

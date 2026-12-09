@@ -1,6 +1,6 @@
 {
   "name": "gateway",
-  "version": "3.5.5",
+  "version": "3.5.6",
   "private": true,
   "scripts": {
     "dev": "node web/frontend/node_modules/concurrently/dist/bin/concurrently.js -k -s first -n GO,VITE,DOCS -c yellow,cyan,magenta \"npm:dev:go\" \"npm:dev:vite\" \"npm:dev:docs\"",

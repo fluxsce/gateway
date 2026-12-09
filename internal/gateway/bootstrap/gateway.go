@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gateway/internal/gateway/asyncfwd"
 	"gateway/internal/gateway/config"
 	"gateway/internal/gateway/constants"
 	"gateway/internal/gateway/core"
@@ -585,6 +586,17 @@ func (g *Gateway) Start() error {
 	g.running = true
 	g.stopping = false
 	g.stopCh = make(chan struct{})
+	asyncfwd.Register(g.gatewayConfig.InstanceID, func() asyncfwd.Dispatcher {
+		generation := g.currentGeneration.Load()
+		if generation == nil {
+			return nil
+		}
+		httpProxy, ok := generation.handlers.proxy.(*proxy.HTTPProxy)
+		if !ok || httpProxy == nil {
+			return nil
+		}
+		return httpProxy
+	})
 	// 启动成功，更新数据库状态
 	g.updateHealthStatus("Y", "")
 	logger.Info("网关服务启动成功")
@@ -601,8 +613,13 @@ func (g *Gateway) Stop() error {
 	g.stopping = true
 	dispatcher := g.dispatcher
 	current := g.currentGeneration.Load()
+	instanceID := ""
+	if g.gatewayConfig != nil {
+		instanceID = g.gatewayConfig.InstanceID
+	}
 	g.mu.Unlock()
 
+	asyncfwd.Unregister(instanceID)
 	logger.Info("正在停止网关服务...")
 
 	// 发送停止信号
@@ -630,7 +647,7 @@ func (g *Gateway) Stop() error {
 	g.generationWG.Wait()
 
 	// 关闭日志处理器
-	instanceID := g.gatewayConfig.InstanceID
+	instanceID = g.gatewayConfig.InstanceID
 	logwrite.CloseLogWriter(instanceID)
 
 	// 等待所有goroutine结束

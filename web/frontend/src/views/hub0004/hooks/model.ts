@@ -32,6 +32,7 @@ const MODULE_CODES = [
   'hub0021',
   'hub0022',
   'hub0023',
+  'hub0024',
   'hub0040',
   'hub0041',
   'hub0042',

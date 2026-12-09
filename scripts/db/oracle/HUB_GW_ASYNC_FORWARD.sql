@@ -1,0 +1,25 @@
+CREATE TABLE HUB_GW_ASYNC_FORWARD (
+    tenantId VARCHAR2(32) NOT NULL,
+    forwardId VARCHAR2(32) NOT NULL,
+    gatewayInstanceId VARCHAR2(32) NOT NULL,
+    traceId VARCHAR2(64),
+    status VARCHAR2(16) NOT NULL,
+    owner VARCHAR2(128),
+    expireTime DATE NOT NULL,
+    startTime DATE,
+    finishTime DATE,
+    timeoutMs NUMBER(10) DEFAULT 60000 NOT NULL,
+    attempt NUMBER(10) DEFAULT 0 NOT NULL,
+    lastError VARCHAR2(500),
+    payload CLOB NOT NULL,
+    addTime DATE DEFAULT SYSDATE NOT NULL,
+    addWho VARCHAR2(64) NOT NULL,
+    editTime DATE DEFAULT SYSDATE NOT NULL,
+    editWho VARCHAR2(64) NOT NULL,
+    oprSeqFlag VARCHAR2(64) NOT NULL,
+    currentVersion NUMBER(10) DEFAULT 1 NOT NULL,
+    activeFlag VARCHAR2(1) DEFAULT 'Y' NOT NULL,
+    CONSTRAINT PK_GW_ASYNC_FWD PRIMARY KEY (tenantId, forwardId)
+);
+CREATE INDEX IDX_GW_ASYNC_FWD_CLAIM ON HUB_GW_ASYNC_FORWARD (gatewayInstanceId, status, expireTime);
+COMMENT ON TABLE HUB_GW_ASYNC_FORWARD IS '异步转发队列，调用方收到202后由节点抢占投递';

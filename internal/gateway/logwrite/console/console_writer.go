@@ -80,6 +80,11 @@ func (w *ConsoleWriter) UpdateAccessLog(ctx context.Context, log *types.AccessLo
 	return 0, nil
 }
 
+// PatchBackendStatus 控制台只追加，不能回填已输出的行。
+func (w *ConsoleWriter) PatchBackendStatus(context.Context, string, string, int, int) (int64, error) {
+	return -1, nil
+}
+
 // Write 投递一条访问日志。异步时不阻塞调用方；队列满返回 nil 并计数丢弃。
 func (w *ConsoleWriter) Write(ctx context.Context, log *types.AccessLog) error {
 	_ = ctx

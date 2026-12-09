@@ -44,6 +44,7 @@ export default {
     hub0021: 'Routes',
     hub0022: 'Proxies',
     hub0023: 'Gateway Logs',
+    hub0024: 'Async Forward',
     hub0040: 'Service Center',
     hub0041: 'Namespaces',
     hub0042: 'Services',

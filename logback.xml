@@ -2,18 +2,20 @@
 <configuration scan="false">
 
     <!-- MGR模块默认日志 -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${user.home}/logs/sandbox/sandbox-mgr.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${user.home}/logs/sandbox/sandbox-mgr.log.%d{yyyy-MM-dd}</fileNamePattern>
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss} %-5level %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
     <root level="INFO">
-        <appender class="ch.qos.logback.core.rolling.RollingFileAppender">
-            <file>${user.home}/logs/sandbox/sandbox-mgr.log</file>
-            <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-                <FileNamePattern>${user.home}/logs/sandbox/sandbox-mgr.log.%d{yyyy-MM-dd}</FileNamePattern>
-                <MaxHistory>30</MaxHistory>
-            </rollingPolicy>
-            <encoder>
-                <pattern>%d{yyyy-MM-dd HH:mm:ss} %-5level %msg%n</pattern>
-                <charset>UTF-8</charset>
-            </encoder>
-        </appender>
+        <appender-ref ref="FILE"/>
     </root>
 
 </configuration>

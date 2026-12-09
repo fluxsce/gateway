@@ -55,7 +55,7 @@ func (j *TableJob) Run(ctx context.Context) error {
 		if !ok {
 			continue
 		}
-		sql, args, err := limitedDelete(dbType, j.ds.Table, j.ds.TimeCol, tenantId, before)
+		sql, args, err := limitedDelete(dbType, j.ds.Table, j.ds.TimeCol, tenantId, before, j.ds.ExtraWhere, j.ds.ExtraArgs)
 		if err != nil {
 			logger.Error("生命周期清理SQL无效", "job", j.ds.Name, "error", err)
 			continue

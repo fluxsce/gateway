@@ -122,6 +122,11 @@ func (w *FileWriter) UpdateAccessLog(ctx context.Context, log *types.AccessLog) 
 	return 0, nil
 }
 
+// PatchBackendStatus 文件只追加，不能回填已写出的行。
+func (w *FileWriter) PatchBackendStatus(context.Context, string, string, int, int) (int64, error) {
+	return -1, nil
+}
+
 // Write 写入单条日志。异步时入队（满则短等再丢），同步时持锁写缓冲。
 func (w *FileWriter) Write(ctx context.Context, log *types.AccessLog) error {
 	_ = ctx

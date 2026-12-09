@@ -1378,6 +1378,82 @@ export function useRouteConfigModel() {
       },
       // ============= 转发策略 Tab =============
       {
+        field: 'forward-async-fieldset',
+        label: '异步转发',
+        type: 'fieldset' as const,
+        tabKey: 'forward',
+        props: { borderStyle: 'solid' },
+        show: (formData: Record<string, any>) => isProxyBackend(formData),
+        children: [
+      {
+        field: 'routeMetadata.asyncForward',
+        label: '异步转发',
+        type: 'switch' as const,
+        span: 24,
+        tabKey: 'forward',
+        defaultValue: 'N',
+        tips: '仅允许 Y/N。默认 N：等待后端响应再回给调用方。Y：校验通过后把请求写入数据库队列，再按下方状态码和报文返回，这次请求就此结束。报文留空时使用默认 JSON。投递由进程级工作器抢到该行后完成，调用方拿不到后端状态码和正文。进程重启后未完成的任务仍会继续投递。WebSocket 仍按同步升级处理。',
+        props: {
+          checkedValue: 'Y',
+          uncheckedValue: 'N',
+        },
+      },
+      {
+        field: 'routeMetadata.asyncStatusCode',
+        label: '异步返回状态码',
+        type: 'number' as const,
+        placeholder: '202',
+        span: 12,
+        tabKey: 'forward',
+        defaultValue: 202,
+        show: (formData: Record<string, any>) => formData.routeMetadata?.asyncForward === 'Y',
+        tips: '调用方收到的 HTTP 状态码。默认 202。范围 100–599。后端真正的状态码仍只记在追踪日志里',
+        props: {
+          min: 100,
+          max: 599,
+          style: { width: '100%' },
+        },
+      },
+      {
+        field: 'routeMetadata.asyncResponseBody',
+        label: '异步响应报文',
+        type: 'textarea' as const,
+        placeholder: '留空使用默认 JSON。可写 {"code":"ACCEPTED","traceId":"${traceId}"}',
+        span: 24,
+        tabKey: 'forward',
+        defaultValue: '',
+        show: (formData: Record<string, any>) => formData.routeMetadata?.asyncForward === 'Y',
+        tips: '入队成功后原样回给调用方。合法 JSON 按 application/json 返回，其它按文本返回。可用 ${traceId}、${path}。最长 32KB。留空时返回 code 为 ACCEPTED 的默认 JSON',
+        props: {
+          rows: 4,
+          maxlength: 32768,
+        },
+        rules: [
+          {
+            validator: (value: unknown) => {
+              const text = typeof value === 'string' ? value : ''
+              if (text.includes('\u0000')) {
+                return '异步响应报文不能包含空字符'
+              }
+              if (new TextEncoder().encode(text).length > 32768) {
+                return '异步响应报文不能超过 32KB'
+              }
+              return true
+            },
+            trigger: ['blur', 'input'],
+          },
+        ],
+      },
+        ],
+      },
+      {
+        field: 'forward-timeout-fieldset',
+        label: '超时与重试',
+        type: 'fieldset' as const,
+        tabKey: 'forward',
+        props: { borderStyle: 'solid' },
+        children: [
+      {
         field: 'routeMetadata.overrideProxyTimeout',
         label: '覆盖代理超时/重试',
         type: 'switch' as const,
@@ -1460,6 +1536,15 @@ export function useRouteConfigModel() {
           style: { width: '100%' },
         },
       },
+        ],
+      },
+      {
+        field: 'forward-path-fieldset',
+        label: '路径与协议',
+        type: 'fieldset' as const,
+        tabKey: 'forward',
+        props: { borderStyle: 'solid' },
+        children: [
       {
         field: 'stripPathPrefix',
         label: '剥离路径前缀',
@@ -1502,6 +1587,8 @@ export function useRouteConfigModel() {
             message: '重写路径不能超过200个字符',
             trigger: ['blur', 'input'],
           },
+        ],
+      },
         ],
       },
       // ============= 元数据配置 Tab =============

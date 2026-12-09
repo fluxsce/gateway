@@ -3,6 +3,7 @@ export default {
   tabs: {
     retention: 'Retention',
     retentionJob: 'Cleanup Job',
+    asyncForward: 'Async Forward',
     webTimeout: 'Web Access',
     envVars: 'Environment Variables',
     health: 'System Health',
@@ -12,6 +13,7 @@ export default {
     days: 'days',
     seconds: 'seconds',
     minutes: 'minutes',
+    threads: 'threads',
     hours: 'hours',
     rows: 'rows',
     refresh: 'Refresh',
@@ -35,6 +37,8 @@ export default {
     metricsDaysDesc: 'Days to keep system metrics',
     gatewayLogDefaultDays: 'Gateway log default',
     gatewayLogDefaultDaysDesc: 'Default retention for newly created gateway instances',
+    asyncForwardDays: 'Async forward',
+    asyncForwardDaysDesc: 'Days to keep finished or failed async forwards. Pending and running jobs are kept',
   },
   retentionJob: {
     hint: 'Controls the shared cleanup job. Turning off Enable stops deleting expired data. A start time runs once a day at that clock; leave it empty to repeat by interval.',
@@ -45,6 +49,11 @@ export default {
     startTime: 'Start time',
     startTimeDesc: 'Run once each day at this clock. Leave empty to repeat by interval only',
     startTimePlaceholder: 'Empty: use interval',
+  },
+  asyncForward: {
+    hint: 'How many jobs one process delivers at the same time. Saved here; each node follows the default tenant within about a second. One row is still claimed by only one thread.',
+    workers: 'Workers',
+    workersDesc: 'From 1 to 32. Default is 4. A higher number delivers more different jobs at once',
   },
   webTimeout: {
     hint: 'Request timeout applies to both browser axios and the console HTTP read/write deadline. Session TTL applies to new logins and sliding renewal. Cipher transport stores one RSA key pair in the database and shares it across nodes; login, password change, and create-user then send wrapped fields. It also works over plain HTTP (no Web Crypto required).',

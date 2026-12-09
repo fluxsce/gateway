@@ -48,6 +48,9 @@ func (h *HTTPProxy) Handle(ctx *core.Context) bool {
 	if h.wsUpgradeHandler != nil && h.wsUpgradeHandler.IsWebSocketUpgrade(ctx.Request) {
 		return h.handleWebSocketUpgrade(ctx)
 	}
+	if h.acceptAsync(ctx) {
+		return false
+	}
 
 	// 获取服务ID数组
 	serviceIDs := ctx.GetServiceIDs()

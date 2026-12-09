@@ -120,6 +120,46 @@
           </RsForm>
         </template>
 
+        <template v-else-if="activeTab === 'asyncForward'">
+          <RsAlert type="info" class="hint">{{ t('asyncForward.hint') }}</RsAlert>
+          <RsForm
+            class="settings-form"
+            label-position="left"
+            label-width="10rem"
+            size="md"
+            gap="md"
+          >
+            <RsFormItem>
+              <template #label>
+                <RsTooltip :content="t('asyncForward.workersDesc')" icon>
+                  {{ t('asyncForward.workers') }}
+                </RsTooltip>
+              </template>
+              <div class="input-with-unit">
+                <RsInputNumber
+                  v-model="asyncForward.workers"
+                  name="workers"
+                  label-position="top"
+                  :min="1"
+                  :max="32"
+                  :disabled="!canEdit"
+                />
+                <span class="field-unit">{{ t('common.threads') }}</span>
+              </div>
+            </RsFormItem>
+            <div class="form-actions">
+              <RsButton
+                variant="primary"
+                :loading="savingAsyncForward"
+                :disabled="!canEdit"
+                @click="saveGroup('asyncForward')"
+              >
+                {{ t('common.save') }}
+              </RsButton>
+            </div>
+          </RsForm>
+        </template>
+
         <template v-else-if="activeTab === 'webTimeout'">
           <RsAlert type="info" class="hint">{{ t('webTimeout.hint') }}</RsAlert>
           <RsForm
@@ -218,13 +258,14 @@ defineOptions({ name: 'EnvironmentSettings' })
 
 type RetentionDayKey = Exclude<keyof RetentionSettings, 'currentVersion'>
 type WebTimeoutNumberKey = 'requestTimeoutSeconds' | 'sessionExpireHours' | 'defaultPageSize' | 'maxPageSize'
-type SettingTab = 'retention' | 'retentionJob' | 'webTimeout' | 'envVars' | 'health'
+type SettingTab = 'retention' | 'retentionJob' | 'asyncForward' | 'webTimeout' | 'envVars' | 'health'
 
 const { t } = useModuleI18n('hub0009')
 const activeTab = ref<SettingTab>('retention')
 const navItems = computed<RsMenuItem[]>(() => [
   { key: 'retention', label: t('tabs.retention'), icon: 'archive' },
   { key: 'retentionJob', label: t('tabs.retentionJob'), icon: 'clock' },
+  { key: 'asyncForward', label: t('tabs.asyncForward'), icon: 'upload-cloud' },
   { key: 'webTimeout', label: t('tabs.webTimeout'), icon: 'timer' },
   { key: 'envVars', label: t('tabs.envVars'), icon: 'key' },
   { key: 'health', label: t('tabs.health'), icon: 'activity' },
@@ -240,6 +281,7 @@ const retentionFields: RetentionDayKey[] = [
   'clusterEventDays',
   'metricsDays',
   'gatewayLogDefaultDays',
+  'asyncForwardDays',
 ]
 
 const webTimeoutFields: {
@@ -258,11 +300,13 @@ const {
   loading,
   retention,
   retentionJob,
+  asyncForward,
   webTimeout,
   envVars,
   canEdit,
   savingRetention,
   savingRetentionJob,
+  savingAsyncForward,
   savingWebTimeout,
   savingEnvVar,
   fetchSettings,

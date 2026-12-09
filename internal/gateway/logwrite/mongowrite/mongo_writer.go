@@ -155,6 +155,33 @@ func (w *MongoWriter) UpdateAccessLog(ctx context.Context, log *types.AccessLog)
 	return res.MatchedCount, nil
 }
 
+// PatchBackendStatus 回填异步转发完成后的后端状态码、后端耗时，并把总耗时加上后端耗时。
+func (w *MongoWriter) PatchBackendStatus(ctx context.Context, tenantID, traceID string, statusCode, responseTimeMs int) (int64, error) {
+	if w.closed.Load() {
+		return 0, fmt.Errorf("writer is closed")
+	}
+	if tenantID == "" || traceID == "" || statusCode <= 0 {
+		return 0, fmt.Errorf("tenantId, traceId and statusCode required")
+	}
+	setDoc := mongotypes.Document{"backendStatusCode": statusCode}
+	update := mongotypes.Update{"$set": setDoc}
+	if responseTimeMs > 0 {
+		setDoc["backendResponseTimeMs"] = responseTimeMs
+		update["$inc"] = mongotypes.Document{"totalProcessingTimeMs": responseTimeMs}
+	}
+	filter := mongotypes.Filter{"tenantId": tenantID, "traceId": traceID}
+	database, err := w.database()
+	if err != nil {
+		return 0, fmt.Errorf("failed to get default database: %w", err)
+	}
+	var accessLog types.AccessLog
+	res, err := database.Collection(accessLog.TableName()).UpdateOne(ctx, filter, update, nil)
+	if err != nil {
+		return 0, fmt.Errorf("mongo patch backend status: %w", err)
+	}
+	return res.MatchedCount, nil
+}
+
 // Write 写入单条访问日志。异步时入队（满则短等再丢），同步时直接插或进批量缓冲。
 func (w *MongoWriter) Write(ctx context.Context, log *types.AccessLog) error {
 	if w.closed.Load() {

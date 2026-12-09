@@ -52,6 +52,7 @@ func (c *SettingController) GetEnvSettings(ctx *gin.Context) {
 	resp := models.EnvSettingsResponse{
 		Retention:    retentionView(syssetting.DefaultRetention(), 0),
 		RetentionJob: retentionJobView(syssetting.DefaultRetentionJob(), 0),
+		AsyncForward: asyncForwardView(syssetting.DefaultAsyncForward(), 0),
 		WebTimeout:   webTimeoutView(syssetting.DefaultWebTimeout(), 0),
 		EnvVars:      models.EnvVarsView{Items: []models.EnvVarItemView{}, CurrentVersion: 0},
 	}
@@ -65,6 +66,8 @@ func (c *SettingController) GetEnvSettings(ctx *gin.Context) {
 			resp.Retention = retentionView(syssetting.ParseRetention(row.Content), row.CurrentVersion)
 		case syssetting.GroupRetentionJob:
 			resp.RetentionJob = retentionJobView(syssetting.ParseRetentionJob(row.Content), row.CurrentVersion)
+		case syssetting.GroupAsyncForward:
+			resp.AsyncForward = asyncForwardView(syssetting.ParseAsyncForward(row.Content), row.CurrentVersion)
 		case syssetting.GroupWebTimeout:
 			resp.WebTimeout = webTimeoutView(syssetting.ParseWebTimeout(row.Content), row.CurrentVersion)
 			overlayWebCipher(&resp.WebTimeout)
@@ -145,6 +148,7 @@ func (c *SettingController) encodeGroup(ctx *gin.Context, tenantId string, req m
 			ClusterEventDays:      req.ClusterEventDays,
 			MetricsDays:           req.MetricsDays,
 			GatewayLogDefaultDays: req.GatewayLogDefaultDays,
+			AsyncForwardDays:      req.AsyncForwardDays,
 		}
 		if err := syssetting.ValidateRetention(v); err != nil {
 			return "", err
@@ -161,6 +165,16 @@ func (c *SettingController) encodeGroup(ctx *gin.Context, tenantId string, req m
 			StartTime:       req.StartTime,
 		}
 		if err := syssetting.ValidateRetentionJob(v); err != nil {
+			return "", err
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			return "", err
+		}
+		return string(b), nil
+	case syssetting.GroupAsyncForward:
+		v := syssetting.AsyncForwardSettings{Workers: req.Workers}
+		if err := syssetting.ValidateAsyncForward(v); err != nil {
 			return "", err
 		}
 		b, err := json.Marshal(v)
@@ -209,7 +223,15 @@ func retentionView(v syssetting.RetentionSettings, version int) models.Retention
 		ClusterEventDays:      v.ClusterEventDays,
 		MetricsDays:           v.MetricsDays,
 		GatewayLogDefaultDays: v.GatewayLogDefaultDays,
+		AsyncForwardDays:      v.AsyncForwardDays,
 		CurrentVersion:        version,
+	}
+}
+
+func asyncForwardView(v syssetting.AsyncForwardSettings, version int) models.AsyncForwardView {
+	return models.AsyncForwardView{
+		Workers:        v.Workers,
+		CurrentVersion: version,
 	}
 }
 
@@ -249,6 +271,8 @@ func groupDisplayName(groupCode string) string {
 		return "归档策略"
 	case syssetting.GroupRetentionJob:
 		return "归档任务"
+	case syssetting.GroupAsyncForward:
+		return "异步转发"
 	case syssetting.GroupWebTimeout:
 		return "Web访问"
 	case syssetting.GroupEnvVars:

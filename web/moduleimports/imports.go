@@ -43,6 +43,8 @@ import (
 	_ "gateway/web/views/hub0022/routes"
 	// 导入网关日志管理模块
 	_ "gateway/web/views/hub0023/routes"
+	// 导入异步转发监控模块
+	_ "gateway/web/views/hub0024/routes"
 	// 导入服务中心实例管理模块
 	_ "gateway/web/views/hub0040/routes"
 	// 导入服务中心命名空间管理模块
