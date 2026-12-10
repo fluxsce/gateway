@@ -2,7 +2,7 @@
 
 Run official packages on a host. Containers: [Containerized Deployment](./04-container-deployment.md). Source builds: [Development Guide](./02-quick-start.md).
 
-Examples use **3.5.6** and `/opt/gateway`.
+Examples use **3.5.7** and `/opt/gateway`.
 
 ---
 
@@ -33,8 +33,8 @@ Assets on [Releases](https://github.com/fluxsce/gateway/releases):
 No arm64 Oracle or Windows arm64 packages. Archive root is `gateway/`.
 
 ```bash
-wget https://github.com/fluxsce/gateway/releases/download/v3.5.6/gateway-linux-amd64-3.5.6.tar.gz
-sudo tar -xzf gateway-linux-amd64-3.5.6.tar.gz -C /opt
+wget https://github.com/fluxsce/gateway/releases/download/v3.5.7/gateway-linux-amd64-3.5.7.tar.gz
+sudo tar -xzf gateway-linux-amd64-3.5.7.tar.gz -C /opt
 cd /opt/gateway
 ```
 
@@ -72,6 +72,8 @@ Harden before production: `jwt_secret`, `encryption_key`, and the `admin` / `123
 cd /opt/gateway
 ./gateway --config ./configs
 ```
+
+Non-root background (watchdog): run `scripts/deploy/start.sh` from an install directory the user can write. The watchdog restarts the process when it exits or the console health check keeps failing, and `start.sh` adds a user crontab `@reboot` line so the watchdog itself comes back after a reboot. `stop.sh` clears `run/enabled` first, so a later reboot does not start a service that was stopped. `status.sh` and `restart.sh` are next to it. Health uses the console port in `configs/web.yaml` (default `12003` `/health`). `logs/watch.log` and `logs/stdout.log` each stop at 20MB (`GATEWAY_LOG_MAX_BYTES`): the tail is kept in the `.1` file and the original is truncated in place. Application logs still rotate through `max_size`, `max_backups`, and `max_age` in `configs/logger.yaml`.
 
 Linux service:
 
@@ -116,7 +118,7 @@ Apply `scripts/db/*/patch_*.sql` when [CHANGELOG.md](../../CHANGELOG.md) says so
 ## Compile yourself
 
 ```bash
-./scripts/build/build-centos7.sh --version=3.5.6
+./scripts/build/build-centos7.sh --version=3.5.7
 chmod +x dist/gateway/gateway
 ```
 

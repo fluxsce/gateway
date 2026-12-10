@@ -188,6 +188,7 @@ export function useUserModel() {
       span: 8,
       tabKey: 'basic',
       show: false,
+      defaultValue: 'D00000001',
     },
     {
       field: 'email',

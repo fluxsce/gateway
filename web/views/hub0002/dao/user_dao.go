@@ -14,6 +14,18 @@ import (
 	"time"
 )
 
+// defaultDeptID 与初始化管理员相同。创建页不展示部门，请求里经常是空字符串。
+// Oracle 把空字符串存成 NULL，而 HUB_USER.deptId 是 NOT NULL，会报 ORA-01400。
+const defaultDeptID = "D00000001"
+
+// fillDeptID 未填写部门时用默认部门，避免 Oracle 把空串写成 NULL。
+func fillDeptID(deptID string) string {
+	if strings.TrimSpace(deptID) == "" {
+		return defaultDeptID
+	}
+	return strings.TrimSpace(deptID)
+}
+
 var (
 	// ErrUserNotFound 指定租户下没有该用户。
 	ErrUserNotFound = errors.New("用户不存在")
@@ -67,6 +79,7 @@ func (dao *UserDAO) AddUser(ctx context.Context, user *models.User, operatorId s
 	if user.StatusFlag == "" {
 		user.StatusFlag = "Y"
 	}
+	user.DeptId = fillDeptID(user.DeptId)
 	// 初始口令只校验长度；首次登录须改密，复杂度在改密时再校验。
 	if err := security.ValidatePasswordLength(user.Password); err != nil {
 		return "", err
@@ -154,6 +167,13 @@ func (dao *UserDAO) UpdateUser(ctx context.Context, user *models.User, operatorI
 	}
 	if currentUser == nil {
 		return errors.New("用户不存在")
+	}
+
+	// 编辑页同样不提交部门。空值沿用库里的部门，库里也没有时再用默认值，避免把 NOT NULL 列写成空。
+	if strings.TrimSpace(user.DeptId) == "" {
+		user.DeptId = fillDeptID(currentUser.DeptId)
+	} else {
+		user.DeptId = strings.TrimSpace(user.DeptId)
 	}
 
 	// 更新版本和修改信息

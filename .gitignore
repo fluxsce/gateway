@@ -49,6 +49,8 @@ pids
 *.pid
 *.seed
 *.pid.lock
+# 非 root 看门狗：enabled、锁、pid
+run/
 
 # Coverage directory used by tools like istanbul
 coverage/
