@@ -6,6 +6,7 @@ import (
 	"gateway/internal/tunnel/types"
 	"gateway/pkg/database"
 	"gateway/pkg/logger"
+	"gateway/pkg/utils/huberrors"
 	"gateway/web/middleware/audit"
 	"gateway/web/utils/request"
 	"gateway/web/utils/response"
@@ -223,7 +224,7 @@ func (c *TunnelClientController) StartClient(ctx *gin.Context) {
 	client, err := c.clientDAO.StartClient(ctx, tunnelClientId)
 	if err != nil {
 		logger.Error("启动客户端失败", "tunnelClientId", tunnelClientId, "error", err)
-		response.ErrorJSON(ctx, "启动失败: "+err.Error(), "START_CLIENT")
+		response.ErrorJSON(ctx, formatTunnelClientStartError(err), "START_CLIENT")
 		return
 	}
 	audit.SetEvent(ctx, &audit.AuditEvent{
@@ -251,7 +252,7 @@ func (c *TunnelClientController) StopClient(ctx *gin.Context) {
 	client, err := c.clientDAO.StopClient(ctx, tunnelClientId)
 	if err != nil {
 		logger.Error("停止客户端失败", "tunnelClientId", tunnelClientId, "error", err)
-		response.ErrorJSON(ctx, "停止失败: "+err.Error(), "STOP_CLIENT")
+		response.ErrorJSON(ctx, "停止失败: "+huberrors.UserMessage(err), "STOP_CLIENT")
 		return
 	}
 	audit.SetEvent(ctx, &audit.AuditEvent{
@@ -279,7 +280,7 @@ func (c *TunnelClientController) RestartClient(ctx *gin.Context) {
 	client, err := c.clientDAO.RestartClient(ctx, tunnelClientId)
 	if err != nil {
 		logger.Error("重启客户端失败", "tunnelClientId", tunnelClientId, "error", err)
-		response.ErrorJSON(ctx, "重启失败: "+err.Error(), "RESTART_CLIENT")
+		response.ErrorJSON(ctx, formatTunnelClientStartError(err), "RESTART_CLIENT")
 		return
 	}
 	audit.SetEvent(ctx, &audit.AuditEvent{
@@ -306,4 +307,21 @@ func (c *TunnelClientController) GetClientServices(ctx *gin.Context) {
 	// TODO: 实现从 hub0063 模块查询服务列表
 	// 这里暂时返回空列表，等 hub0063 模块开发完成后再实现
 	response.SuccessJSON(ctx, []interface{}{}, "GET_CLIENT_SERVICES")
+}
+
+// formatTunnelClientStartError 生成控制台可读错误，去掉源码路径，并对常见认证失败给出操作提示。
+func formatTunnelClientStartError(err error) string {
+	msg := huberrors.UserMessage(err)
+	lower := strings.ToLower(msg)
+	switch {
+	case strings.Contains(lower, "invalid token"):
+		return "启动失败: 认证令牌与服务端不一致。请核对客户端 Token 与隧道服务端「认证 Token」完全一致（两边都保存）；若刚改过服务端 Token，保存后一般立即生效，仍失败请先停掉自动重连中的客户端再启动，或重启进程后再连"
+	case strings.Contains(lower, "missing token"):
+		return "启动失败: 客户端未填写认证 Token，而服务端已启用 Token 认证"
+	default:
+		if msg == "" {
+			return "启动失败"
+		}
+		return "启动失败: " + msg
+	}
 }

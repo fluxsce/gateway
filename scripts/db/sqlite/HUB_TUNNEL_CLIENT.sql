@@ -14,6 +14,8 @@ CREATE TABLE HUB_TUNNEL_CLIENT (
   serverPort INTEGER NOT NULL DEFAULT 7000,
   authToken TEXT NOT NULL,
   tlsEnable TEXT NOT NULL DEFAULT 'N' CHECK(tlsEnable IN ('Y', 'N')),
+  tlsCaFile TEXT,
+  tlsCaContent TEXT,
   autoReconnect TEXT NOT NULL DEFAULT 'Y' CHECK(autoReconnect IN ('Y', 'N')),
   maxRetries INTEGER NOT NULL DEFAULT 5,
   retryInterval INTEGER NOT NULL DEFAULT 20,

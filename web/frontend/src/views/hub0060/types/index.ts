@@ -64,10 +64,18 @@ export interface TunnelServer {
   authToken?: string
   /** TLS启用状态 - Y:启用TLS加密, N:禁用TLS加密 */
   tlsEnable: 'Y' | 'N'
-  /** TLS证书文件路径 - TLS证书文件的完整路径 */
+  /** TLS证书上传文件名 */
   tlsCertFile?: string
-  /** TLS私钥文件路径 - TLS私钥文件的完整路径 */
+  /** TLS私钥上传文件名 */
   tlsKeyFile?: string
+  /** TLS CA 上传文件名 */
+  tlsCaFile?: string
+  /** TLS证书 PEM 内容（前端上传） */
+  tlsCertContent?: string
+  /** TLS私钥 PEM 内容（前端上传） */
+  tlsKeyContent?: string
+  /** TLS CA PEM 内容（前端上传） */
+  tlsCaContent?: string
   /** 心跳间隔(秒) - 服务器与客户端之间的心跳检测间隔时间 */
   heartbeatInterval: number
   /** 心跳超时(秒) - 心跳检测的超时时间 */
@@ -163,10 +171,18 @@ export interface TunnelServerForm {
   authToken?: string
   /** TLS启用状态 - 必填，Y:启用, N:禁用 */
   tlsEnable: 'Y' | 'N'
-  /** TLS证书文件路径 - 可选，启用TLS时必填 */
+  /** TLS证书上传文件名 */
   tlsCertFile?: string
-  /** TLS私钥文件路径 - 可选，启用TLS时必填 */
+  /** TLS私钥上传文件名 */
   tlsKeyFile?: string
+  /** TLS CA 上传文件名 */
+  tlsCaFile?: string
+  /** TLS证书 PEM 内容 */
+  tlsCertContent?: string
+  /** TLS私钥 PEM 内容 */
+  tlsKeyContent?: string
+  /** TLS CA PEM 内容 */
+  tlsCaContent?: string
   /** 心跳间隔(秒) - 必填，服务器与客户端之间的心跳检测间隔时间 */
   heartbeatInterval: number
   /** 心跳超时(秒) - 必填，心跳检测的超时时间 */

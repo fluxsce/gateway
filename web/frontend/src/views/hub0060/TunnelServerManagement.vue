@@ -5,6 +5,7 @@
       :items="tabItems"
       variant="line"
       size="md"
+      borderless
       panelless
       class="management-tabs"
     />
@@ -17,8 +18,9 @@
 </template>
 
 <script lang="ts" setup>
+import { useModuleI18n } from '@/hooks/useModuleI18n'
 import { RsTabs, type RsTabItem } from '@/ui'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RegistClientList } from './components/regist-client'
 import { RegistServiceList } from './components/regist-service'
 import { TunnelServerList } from './components/tunnel-server'
@@ -27,14 +29,15 @@ defineOptions({
   name: 'TunnelServerManagement',
 })
 
+const { t } = useModuleI18n('hub0060')
 const moduleId = 'hub0060'
 const selectedServerId = ref<string>('')
 const activeTab = ref('server')
-const tabItems: RsTabItem[] = [
-  { value: 'server', label: '隧道服务器管理' },
-  { value: 'clients', label: '客户端注册列表' },
-  { value: 'services', label: '服务注册列表' },
-]
+const tabItems = computed<RsTabItem[]>(() => [
+  { value: 'server', label: t('tabs.servers') },
+  { value: 'clients', label: t('tabs.clients') },
+  { value: 'services', label: t('tabs.services') },
+])
 </script>
 
 <style lang="scss" scoped>
@@ -54,5 +57,6 @@ const tabItems: RsTabItem[] = [
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+  padding-top: 4px;
 }
 </style>

@@ -6,6 +6,24 @@
 
 ## [Unreleased]
 
+## [3.5.8] - 2026-12-16
+
+### 修复
+- **隧道客户端报 invalid token 但页面 Token 已改对**：服务端认证原先只用启动时内存里的令牌，控制台改服务端 Token 后运行中实例不刷新；配置重载也误用旧内存配置。现认证前按库中最新 Token 校验，保存服务端配置时热更新运行中认证项，重载改为读库。TokenAuth=`N` 时跳过令牌校验；两端比对前去掉首尾空格。
+- **隧道客户端改服务端地址不生效**：连接失败后实例仍留在内存缓存，再次「连接」继续用旧 `serverAddress/serverPort`（列表已是 `7000`，实际仍拨 `7500`）。现每次启动前强制读库刷新连接配置；保存客户端时同步到缓存，自动重连沿用内存中的最新配置。
+- **隧道客户端认证一直等到超时**：`RegisterClient` 已持写锁时又调用 `effectiveAuthConfig` 二次加锁，服务端死锁无法回认证响应，客户端报 `wait response timeout after 30s`。现注册阶段不再重复加锁校验（认证在握手阶段已完成）。
+- **隧道管理器持锁做网络启动/停止**：客户端/服务端 Manager 的 Start、Stop、StartAll，以及 `UnregisterClient` 停代理，改为先改缓存再释放锁，避免长时间占锁或回调二次加锁。
+- **隧道启动失败提示撑破顶部弹窗**：接口错误原先带上 `HubError` 源码路径与长堆栈。启动/停止等接口改为返回用户可读文案；认证失败给出中文操作提示。前端 toast 去掉 `(at …)` 并截断过长文本。
+
+### 新增
+- **隧道控制面与对外口支持 TLS，证书在控制台上传**：隧道服务端（hub0060）可开启控制面 TLS，并上传 PEM 证书/私钥（可选 CA）；内容写入库表 `tlsCertContent` / `tlsKeyContent` / `tlsCaContent`，文件名写入对应 `tls*File` 字段。动态服务 `https` 或 `useEncryption=Y` 时，对外 RemotePort 共用该证书终结 TLS。静态映射（hub0061）可单独开启对外 TLS 并上传本服务证书。客户端（hub0062）开启控制面 TLS 后，自签场景可上传信任 CA；公有 CA / 系统信任可留空。运行时优先读 PEM 内容，兼容旧的本地路径配置。默认 `tlsEnable=N`，未改配置的历史实例行为不变。已有库需执行各方言脚本 `scripts/db/*/patch_tunnel_tls_upload_20261215.sql`（mysql、sqlite、oracle、sqlserver、vastbase、vastbase_oracle），并先于新二进制发布；新建环境直接用更新后的 `HUB_TUNNEL_SERVER` / `HUB_TUNNEL_STATIC_SERVER` / `HUB_TUNNEL_CLIENT` 建表脚本即可。
+
+### 修复
+- **隧道客户端控制连接重连不再堆积处理协程**：控制连接断开或重连时，旧的 `messageProcessLoop` 原先不会随连接退出，线上曾因此堆积数万协程、抬高进程内存。现按连接世代（`generation`）取消旧循环；`beginGeneration` 在开新世代前结束旧世代。该泄漏出在隧道客户端代码路径；同一进程里同时跑隧道服务端与客户端时，表现会像服务端机器内存异常升高。
+
+### 变更
+- **隧道 TLS 表单改为证书上传并区分控制面与对外口**：服务端、静态映射、客户端不再要求填写服务器本地证书路径。启用 TLS 后才展示上传区；文案区分「控制面 TLS」与「对外 TLS」，避免误以为打开控制面 TLS 会自动让业务端口变成 HTTPS。
+
 ## [3.5.7] - 2026-12-10
 
 ### 新增

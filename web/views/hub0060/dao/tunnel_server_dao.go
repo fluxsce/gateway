@@ -61,7 +61,7 @@ func (dao *TunnelServerDAO) QueryTunnelServers(ctx context.Context, req *models.
 	baseQuery := fmt.Sprintf(`
 		SELECT tunnelServerId, tenantId, serverName, serverDescription,
 			controlAddress, controlPort, dashboardPort, vhostHttpPort, vhostHttpsPort,
-			maxClients, tokenAuth, authToken, tlsEnable, tlsCertFile, tlsKeyFile,
+			maxClients, tokenAuth, authToken, tlsEnable, tlsCertFile, tlsKeyFile, tlsCaFile,
 			heartbeatInterval, heartbeatTimeout, logLevel, maxPortsPerClient, allowPorts,
 			serverStatus, startTime, configVersion,
 			addTime, addWho, editTime, editWho, oprSeqFlag, currentVersion, activeFlag, noteText, extProperty
@@ -123,7 +123,8 @@ func (dao *TunnelServerDAO) GetTunnelServer(ctx context.Context, tunnelServerId 
 	query := `
 		SELECT tunnelServerId, tenantId, serverName, serverDescription,
 			controlAddress, controlPort, dashboardPort, vhostHttpPort, vhostHttpsPort,
-			maxClients, tokenAuth, authToken, tlsEnable, tlsCertFile, tlsKeyFile,
+			maxClients, tokenAuth, authToken, tlsEnable, tlsCertFile, tlsKeyFile, tlsCaFile,
+			tlsCertContent, tlsKeyContent, tlsCaContent,
 			heartbeatInterval, heartbeatTimeout, logLevel, maxPortsPerClient, allowPorts,
 			serverStatus, startTime, configVersion,
 			addTime, addWho, editTime, editWho, oprSeqFlag, currentVersion, activeFlag, noteText, extProperty
@@ -237,6 +238,13 @@ func (dao *TunnelServerDAO) UpdateTunnelServer(ctx context.Context, server *type
 	}
 
 	logger.Info("更新隧道服务器成功", "tunnelServerId", server.TunnelServerId, "serverName", server.ServerName)
+
+	// 运行中实例同步认证配置，避免仅改库未重启时客户端仍报 invalid token
+	if mgr := getTunnelServerManager(); mgr != nil {
+		if running := mgr.GetServer(server.TunnelServerId); running != nil {
+			running.ApplyAuthConfig(server.TokenAuth, server.AuthToken)
+		}
+	}
 
 	// 返回更新后的服务器信息
 	updatedServer, err := dao.GetTunnelServer(ctx, server.TunnelServerId)
@@ -538,16 +546,16 @@ func (dao *TunnelServerDAO) ReloadTunnelServerConfig(ctx context.Context, tunnel
 		return huberrors.NewError("隧道服务端管理器未初始化")
 	}
 
-	// 获取服务器实例
-	server := serverManager.GetServer(tunnelServerId)
-	if server == nil {
-		return huberrors.NewError("服务器不存在或未加载: %s", tunnelServerId)
+	// 必须从数据库取最新配置；原先误用内存 GetConfig，改 Token 后重载无效
+	latest, err := dao.GetTunnelServer(ctx, tunnelServerId)
+	if err != nil {
+		return huberrors.WrapError(err, "读取隧道服务器配置失败")
+	}
+	if latest == nil {
+		return huberrors.NewError("服务器不存在: %s", tunnelServerId)
 	}
 
-	// 调用隧道服务端管理器重新加载配置
-	// Reload 方法会自动从数据库加载最新配置
-	err := serverManager.Reload(ctx, server.GetConfig())
-	if err != nil {
+	if err := serverManager.Reload(ctx, latest); err != nil {
 		return huberrors.WrapError(err, "重新加载隧道服务器配置失败")
 	}
 

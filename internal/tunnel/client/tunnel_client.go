@@ -27,9 +27,10 @@ type tunnelClient struct {
 	// 服务管理互斥锁（保护 config.Services）
 	servicesMutex sync.RWMutex
 
-	// 子组件（简化）
-	controlConn      ControlConnection // 包含代理处理逻辑
-	heartbeatManager HeartbeatManager  // 包含重连逻辑
+	// 子组件
+	controlConn       ControlConnection // 控制连接与代理
+	heartbeatManager  HeartbeatManager  // 仅心跳探测
+	reconnectManager  ReconnectManager  // 断线重连（单 flight）
 
 	// 控制状态
 	ctx          context.Context
@@ -70,8 +71,8 @@ func NewTunnelClient(config *types.TunnelClient, clientRepository *storage.Tunne
 		running:           false,
 	}
 
-	// 初始化子组件（简化）
 	client.controlConn = NewControlConnection(client)
+	client.reconnectManager = NewReconnectManager(client)
 	client.heartbeatManager = NewHeartbeatManager(client)
 
 	logger.Info("Tunnel client created", map[string]interface{}{
@@ -82,6 +83,34 @@ func NewTunnelClient(config *types.TunnelClient, clientRepository *storage.Tunne
 	})
 
 	return client
+}
+
+// ApplyConnectionConfig 用库中最新连接相关字段覆盖内存配置。
+// 不改运行态 Services / 连接状态计数；供再次启动或自动重连前调用。
+func (c *tunnelClient) ApplyConnectionConfig(latest *types.TunnelClient) {
+	if latest == nil || c.config == nil {
+		return
+	}
+	c.config.ClientName = latest.ClientName
+	c.config.ClientDescription = latest.ClientDescription
+	c.config.ServerAddress = latest.ServerAddress
+	c.config.ServerPort = latest.ServerPort
+	c.config.AuthToken = latest.AuthToken
+	c.config.TlsEnable = latest.TlsEnable
+	c.config.TlsCaFile = latest.TlsCaFile
+	c.config.TlsCaContent = latest.TlsCaContent
+	c.config.AutoReconnect = latest.AutoReconnect
+	c.config.MaxRetries = latest.MaxRetries
+	c.config.RetryInterval = latest.RetryInterval
+	c.config.HeartbeatInterval = latest.HeartbeatInterval
+	c.config.HeartbeatTimeout = latest.HeartbeatTimeout
+	c.config.ClientConfig = latest.ClientConfig
+	c.config.ActiveFlag = latest.ActiveFlag
+	c.config.NoteText = latest.NoteText
+	c.config.ExtProperty = latest.ExtProperty
+	c.config.EditTime = latest.EditTime
+	c.config.EditWho = latest.EditWho
+	c.config.CurrentVersion = latest.CurrentVersion
 }
 
 // Start 启动客户端
@@ -119,11 +148,17 @@ func (c *tunnelClient) Start(ctx context.Context) error {
 		return fmt.Errorf("failed to connect to server: %w", err)
 	}
 
-	// 2. 启动心跳管理器（需要连接已建立，包含重连逻辑）
+	// 2. 启动重连管理器，再启动心跳（心跳失败只 Trigger 重连）
+	if err := c.reconnectManager.Start(c.ctx); err != nil {
+		c.config.ConnectionStatus = types.ConnectionStatusDisconnected
+		_ = c.controlConn.Disconnect(ctx)
+		return fmt.Errorf("failed to start reconnect manager: %w", err)
+	}
 	heartbeatInterval := time.Duration(c.config.HeartbeatInterval) * time.Second
 	if err := c.heartbeatManager.Start(c.ctx, heartbeatInterval); err != nil {
-		// 心跳管理器启动失败，更新状态为断开
 		c.config.ConnectionStatus = types.ConnectionStatusDisconnected
+		_ = c.reconnectManager.Stop(ctx)
+		_ = c.controlConn.Disconnect(ctx)
 		if c.clientRepository != nil {
 			disconnectTime := time.Now()
 			if updateErr := c.clientRepository.UpdateConnectionStatus(
@@ -218,7 +253,12 @@ func (c *tunnelClient) Stop(ctx context.Context) error {
 		}
 	}
 
-	// 3. 停止心跳管理器（包含重连逻辑）
+	// 3. 先停重连，再停心跳，避免停机过程中又触发重连
+	if err := c.reconnectManager.Stop(ctx); err != nil {
+		logger.Error("Failed to stop reconnect manager", map[string]interface{}{
+			"error": err.Error(),
+		})
+	}
 	if err := c.heartbeatManager.Stop(ctx); err != nil {
 		logger.Error("Failed to stop heartbeat manager", map[string]interface{}{
 			"error": err.Error(),
@@ -286,6 +326,13 @@ func (c *tunnelClient) Stop(ctx context.Context) error {
 // IsConnected 检查是否已连接
 func (c *tunnelClient) IsConnected() bool {
 	return c.config.ConnectionStatus == types.ConnectionStatusConnected
+}
+
+// IsRunning 是否已成功启动（控制连接与心跳在跑）。
+func (c *tunnelClient) IsRunning() bool {
+	c.runningMutex.RLock()
+	defer c.runningMutex.RUnlock()
+	return c.running
 }
 
 // GetConnectTime 获取连接时间

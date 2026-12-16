@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -376,40 +377,53 @@ func (s *DefaultTunnelServer) processFirstControlMessage(conn net.Conn, writer *
 		return "", fmt.Errorf("missing clientName")
 	}
 
-	if client.AuthToken == "" {
-		if err := s.sendResponse(conn, writer, client.TunnelClientId, msg, false, "missing token"); err != nil {
-			logger.Error("Failed to send auth error response", map[string]interface{}{
-				"error":    err.Error(),
-				"clientId": client.TunnelClientId,
-				"reason":   "missing token",
-			})
-		}
-		return "", fmt.Errorf("missing token")
-	}
+	tokenAuth, expectedToken := s.effectiveAuthConfig()
+	clientToken := strings.TrimSpace(client.AuthToken)
 
-	// 验证令牌
-	if s.config.AuthToken != client.AuthToken {
-		// 关键修复：确保认证失败响应被发送，避免客户端等待超时
-		if err := s.sendResponse(conn, writer, client.TunnelClientId, msg, false, "invalid token"); err != nil {
-			logger.Error("Failed to send auth error response", map[string]interface{}{
-				"error":      err.Error(),
-				"clientId":   client.TunnelClientId,
-				"clientName": client.ClientName,
-				"reason":     "invalid token",
-			})
-		} else {
-			logger.Info("Auth error response sent successfully", map[string]interface{}{
-				"clientId":   client.TunnelClientId,
-				"clientName": client.ClientName,
-				"reason":     "invalid token",
-			})
+	// TokenAuth=N 明确关闭；空值按启用处理（兼容旧数据默认开启）
+	if isTokenAuthEnabled(tokenAuth) {
+		if clientToken == "" {
+			if err := s.sendResponse(conn, writer, client.TunnelClientId, msg, false, "missing token"); err != nil {
+				logger.Error("Failed to send auth error response", map[string]interface{}{
+					"error":    err.Error(),
+					"clientId": client.TunnelClientId,
+					"reason":   "missing token",
+				})
+			}
+			return "", fmt.Errorf("missing token")
 		}
-		return "", fmt.Errorf("invalid token")
+
+		if strings.TrimSpace(expectedToken) != clientToken {
+			logger.Warn("Tunnel auth token mismatch", map[string]interface{}{
+				"clientId":         client.TunnelClientId,
+				"clientName":       client.ClientName,
+				"tokenAuth":        tokenAuth,
+				"expectedTokenLen": len(strings.TrimSpace(expectedToken)),
+				"clientTokenLen":   len(clientToken),
+			})
+			if err := s.sendResponse(conn, writer, client.TunnelClientId, msg, false, "invalid token"); err != nil {
+				logger.Error("Failed to send auth error response", map[string]interface{}{
+					"error":      err.Error(),
+					"clientId":   client.TunnelClientId,
+					"clientName": client.ClientName,
+					"reason":     "invalid token",
+				})
+			}
+			return "", fmt.Errorf("invalid token")
+		}
 	}
 
 	// 设置运行时状态字段
 	client.Authenticated = true
-	client.LastActivityTime = time.Now()
+	now := time.Now()
+	client.LastActivityTime = now
+	client.LastHeartbeat = &now
+	// 控制连接对端地址作为客户端 IP（payload 未带时补齐）
+	if client.ClientIpAddress == nil || strings.TrimSpace(*client.ClientIpAddress) == "" {
+		if ip := remoteIPFromAddr(conn.RemoteAddr()); ip != "" {
+			client.ClientIpAddress = &ip
+		}
+	}
 
 	// 初始化服务列表
 	if client.Services == nil {
@@ -472,10 +486,12 @@ func (s *DefaultTunnelServer) handleMessage(conn net.Conn, writer *bufio.Writer,
 // 根据消息类型路由到相应的处理函数
 // 所有消息都必须在认证后才能处理（由 handleControlConnection 保证）
 func (s *DefaultTunnelServer) processControlMessage(conn net.Conn, writer *bufio.Writer, clientID string, msg *types.ControlMessage) error {
-	// 更新客户端最后活动时间
+	// 更新客户端最后活动时间 / 心跳展示字段
 	s.mutex.Lock()
 	if client, exists := s.connectedClients[clientID]; exists {
-		client.LastActivityTime = time.Now()
+		now := time.Now()
+		client.LastActivityTime = now
+		client.LastHeartbeat = &now
 	}
 	s.mutex.Unlock()
 
@@ -748,6 +764,18 @@ func (s *DefaultTunnelServer) sendControlMessageToClient(conn net.Conn, writer *
 	}
 
 	return nil
+}
+
+// remoteIPFromAddr 从 net.Addr 提取主机地址（去掉端口）。
+func remoteIPFromAddr(addr net.Addr) string {
+	if addr == nil {
+		return ""
+	}
+	host, _, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return strings.TrimSpace(addr.String())
+	}
+	return strings.TrimSpace(host)
 }
 
 // parseMessageData 解析消息数据到指定的结构体

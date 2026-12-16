@@ -147,6 +147,7 @@ func (dao *StaticServerDAO) GetStaticServer(ctx context.Context, serverId, tenan
 			listenAddress, listenPort, serverType, maxConnections,
 			connectionTimeout, readTimeout, writeTimeout,
 			tlsEnable, tlsCertFile, tlsKeyFile, tlsCaFile,
+			tlsCertContent, tlsKeyContent, tlsCaContent,
 			logLevel, logFile, serverStatus, startTime, stopTime,
 			currentConnectionCount, totalConnectionCount, totalBytesReceived, totalBytesSent,
 			healthCheckType, healthCheckUrl, healthCheckInterval, healthCheckTimeout, healthCheckMaxFailures,

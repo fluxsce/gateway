@@ -5,11 +5,20 @@
  */
 
 import { useAppMessage } from '@/composables/useAppMessage'
-import { rsConfirm } from '@/ui'
+import { consumeTextFileField, filesFromTextContent } from '@/utils/uploadFile'
 import type { Ref } from 'vue'
 import { ref } from 'vue'
 import type { TunnelClient } from '../types'
 import { useTunnelClientService } from './service'
+
+function hydrateTlsUploadFields(client: TunnelClient): TunnelClient & Record<string, any> {
+  const formData: any = { ...client }
+  formData.tlsCaFileList = filesFromTextContent(
+    client.tlsCaFile || 'ca.pem',
+    client.tlsCaContent || '',
+  )
+  return formData
+}
 
 /**
  * 隧道客户端管理页面级 Hook
@@ -18,13 +27,14 @@ import { useTunnelClientService } from './service'
  */
 export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Ref<any> | any) {
   const message = useAppMessage()
+
   // 业务服务（包含 model、增删改查等）
   const service = useTunnelClientService(searchFormRef)
 
   // 表单对话框状态（新增/编辑/查看共用）
   const formDialogVisible = ref(false)
   const formDialogMode = ref<'create' | 'edit' | 'view'>('create')
-  const currentEditClient = ref<TunnelClient | null>(null)
+  const currentEditClient = ref<(TunnelClient & Record<string, any>) | null>(null)
 
   // ============= 搜索和分页 =============
 
@@ -54,21 +64,81 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
 
   /**
    * 处理工具栏按钮点击
+   * @param key 按钮 key
+   * @param formData 表单数据（可选，search 操作时会传递）
    */
-  const handleToolbarClick = async (key: string) => {
+  const handleToolbarClick = async (key: string, formData?: Record<string, any>) => {
     switch (key) {
       case 'add':
         openAddDialog()
         break
-      case 'connect':
-        await handleBatchConnect()
+
+      case 'edit': {
+        // 编辑：优先勾选行，无勾选时回退到当前高亮行
+        if (!gridRef?.value) {
+          message.warning('Grid 引用未设置')
+          return
+        }
+        const selectedRow = gridRef.value.getActiveRow?.()
+        if (!selectedRow) {
+          message.warning('请先选择或点击要编辑的客户端')
+          return
+        }
+        await openEditDialog(selectedRow as TunnelClient)
         break
-      case 'disconnect':
-        await handleBatchDisconnect()
+      }
+
+      case 'connect': {
+        // 连接：优先勾选行，无勾选时回退到当前高亮行
+        if (!gridRef?.value) {
+          message.warning('Grid 引用未设置')
+          return
+        }
+        const selectedRow = gridRef.value.getActiveRow?.()
+        if (!selectedRow) {
+          message.warning('请先选择或点击要连接的客户端')
+          return
+        }
+        await handleConnect(selectedRow as TunnelClient)
         break
-      case 'delete':
-        await handleBatchDelete()
+      }
+
+      case 'disconnect': {
+        // 断开：优先勾选行，无勾选时回退到当前高亮行
+        if (!gridRef?.value) {
+          message.warning('Grid 引用未设置')
+          return
+        }
+        const selectedRow = gridRef.value.getActiveRow?.()
+        if (!selectedRow) {
+          message.warning('请先选择或点击要断开的客户端')
+          return
+        }
+        await handleDisconnect(selectedRow as TunnelClient)
         break
+      }
+
+      case 'delete': {
+        // 删除：优先勾选行，无勾选时回退到当前高亮行
+        if (!gridRef?.value) {
+          message.warning('Grid 引用未设置')
+          return
+        }
+        const selectedRow = gridRef.value.getActiveRow?.()
+        if (!selectedRow) {
+          message.warning('请先选择或点击要删除的客户端')
+          return
+        }
+        await handleDelete(selectedRow as TunnelClient)
+        break
+      }
+
+      case 'search': {
+        // 如果传递了表单数据，直接使用它进行查询
+        await handleSearch(formData)
+        break
+      }
+
       default:
         break
     }
@@ -95,22 +165,13 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
     }
 
     try {
-      // 获取最新数据
       const latestClient = await service.getClientDetail(client.tunnelClientId)
-      if (latestClient) {
-        formDialogMode.value = 'edit'
-        currentEditClient.value = latestClient
-        formDialogVisible.value = true
-      } else {
-        // 降级：使用传入的数据
-        formDialogMode.value = 'edit'
-        currentEditClient.value = client
-        formDialogVisible.value = true
-      }
-    } catch (error) {
-      // 降级：使用传入的数据
       formDialogMode.value = 'edit'
-      currentEditClient.value = client
+      currentEditClient.value = hydrateTlsUploadFields(latestClient || client)
+      formDialogVisible.value = true
+    } catch (error) {
+      formDialogMode.value = 'edit'
+      currentEditClient.value = hydrateTlsUploadFields(client)
       formDialogVisible.value = true
     }
   }
@@ -125,22 +186,13 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
     }
 
     try {
-      // 获取最新数据
       const latestClient = await service.getClientDetail(client.tunnelClientId)
-      if (latestClient) {
-        formDialogMode.value = 'view'
-        currentEditClient.value = latestClient
-        formDialogVisible.value = true
-      } else {
-        // 降级：使用传入的数据
-        formDialogMode.value = 'view'
-        currentEditClient.value = client
-        formDialogVisible.value = true
-      }
-    } catch (error) {
-      // 降级：使用传入的数据
       formDialogMode.value = 'view'
-      currentEditClient.value = client
+      currentEditClient.value = hydrateTlsUploadFields(latestClient || client)
+      formDialogVisible.value = true
+    } catch (error) {
+      formDialogMode.value = 'view'
+      currentEditClient.value = hydrateTlsUploadFields(client)
       formDialogVisible.value = true
     }
   }
@@ -166,21 +218,34 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
     }
 
     try {
+      const processedData = { ...formData }
+      const editFallback = formDialogMode.value === 'edit' ? currentEditClient.value : null
+
+      await consumeTextFileField(processedData, 'tlsCaFileList', 'tlsCaContent', 'tlsCaFile', {
+        fallbackPath: editFallback?.tlsCaFile || undefined,
+      })
+
+      if (processedData.tlsCaContent == null && editFallback?.tlsCaContent != null) {
+        processedData.tlsCaContent = editFallback.tlsCaContent
+      }
+
       const submitData: Partial<TunnelClient> = {
-        tunnelClientId: formData.tunnelClientId,
-        clientName: formData.clientName,
-        clientDescription: formData.clientDescription,
-        serverAddress: formData.serverAddress,
-        serverPort: formData.serverPort,
-        authToken: formData.authToken,
-        tlsEnable: formData.tlsEnable,
-        autoReconnect: formData.autoReconnect,
-        maxRetries: formData.maxRetries,
-        retryInterval: formData.retryInterval,
-        heartbeatInterval: formData.heartbeatInterval,
-        heartbeatTimeout: formData.heartbeatTimeout,
-        activeFlag: formData.activeFlag,
-        noteText: formData.noteText,
+        tunnelClientId: processedData.tunnelClientId,
+        clientName: processedData.clientName,
+        clientDescription: processedData.clientDescription,
+        serverAddress: processedData.serverAddress,
+        serverPort: processedData.serverPort,
+        authToken: processedData.authToken,
+        tlsEnable: processedData.tlsEnable,
+        tlsCaFile: processedData.tlsCaFile || null,
+        tlsCaContent: processedData.tlsCaContent || null,
+        autoReconnect: processedData.autoReconnect,
+        maxRetries: processedData.maxRetries,
+        retryInterval: processedData.retryInterval,
+        heartbeatInterval: processedData.heartbeatInterval,
+        heartbeatTimeout: processedData.heartbeatTimeout,
+        activeFlag: processedData.activeFlag,
+        noteText: processedData.noteText,
       }
 
       let success = false
@@ -232,145 +297,21 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
    * 处理连接
    */
   const handleConnect = async (client: TunnelClient) => {
-    const confirmed = await rsConfirm.confirm({
-      title: '确认连接',
-      description: `确定要连接客户端"${client.clientName}"吗？`,
-      confirmText: '连接',
-      cancelText: '取消',
-    })
-
-    if (!confirmed) {
-      return
-    }
-
-    await service.connectClient(client.tunnelClientId)
+    await service.connectClient(client)
   }
 
   /**
    * 处理断开连接
    */
   const handleDisconnect = async (client: TunnelClient) => {
-    const confirmed = await rsConfirm.warning({
-      title: '确认断开',
-      description: `确定要断开客户端"${client.clientName}"的连接吗？`,
-      confirmText: '断开',
-      cancelText: '取消',
-    })
-
-    if (!confirmed) {
-      return
-    }
-
-    await service.disconnectClient(client.tunnelClientId)
+    await service.disconnectClient(client)
   }
 
   /**
    * 处理删除
    */
   const handleDelete = async (client: TunnelClient) => {
-    const confirmed = await rsConfirm.warning({
-      title: '确认删除',
-      description: `确定要删除客户端"${client.clientName}"吗？此操作不可恢复。`,
-      confirmText: '删除',
-      cancelText: '取消',
-    })
-
-    if (!confirmed) {
-      return
-    }
-
-    await service.deleteClient(client.tunnelClientId)
-  }
-
-  // ============= 批量操作处理 =============
-
-  /**
-   * 获取选中的记录
-   */
-  const getSelectedRecords = (): TunnelClient[] => {
-    if (!gridRef?.value?.getActiveRows) {
-      return []
-    }
-    return (gridRef.value.getActiveRows() || []) as TunnelClient[]
-  }
-
-  /**
-   * 处理批量连接
-   */
-  const handleBatchConnect = async () => {
-    const selectedRows = getSelectedRecords()
-    if (!selectedRows || selectedRows.length === 0) {
-      message.warning('请先选择要连接的客户端')
-      return
-    }
-
-    const confirmed = await rsConfirm.confirm({
-      title: '确认批量连接',
-      description: `确定要连接选中的 ${selectedRows.length} 个客户端吗？`,
-      confirmText: '连接',
-      cancelText: '取消',
-    })
-
-    if (!confirmed) {
-      return
-    }
-
-    // 逐个连接
-    for (const client of selectedRows) {
-      await service.connectClient(client.tunnelClientId)
-    }
-  }
-
-  /**
-   * 处理批量断开
-   */
-  const handleBatchDisconnect = async () => {
-    const selectedRows = getSelectedRecords()
-    if (!selectedRows || selectedRows.length === 0) {
-      message.warning('请先选择要断开的客户端')
-      return
-    }
-
-    const confirmed = await rsConfirm.warning({
-      title: '确认批量断开',
-      description: `确定要断开选中的 ${selectedRows.length} 个客户端的连接吗？`,
-      confirmText: '断开',
-      cancelText: '取消',
-    })
-
-    if (!confirmed) {
-      return
-    }
-
-    // 逐个断开
-    for (const client of selectedRows) {
-      await service.disconnectClient(client.tunnelClientId)
-    }
-  }
-
-  /**
-   * 处理批量删除
-   */
-  const handleBatchDelete = async () => {
-    const selectedRows = getSelectedRecords()
-    if (!selectedRows || selectedRows.length === 0) {
-      message.warning('请先选择要删除的客户端')
-      return
-    }
-
-    const confirmed = await rsConfirm.warning({
-      title: '确认批量删除',
-      description: `确定要删除选中的 ${selectedRows.length} 个客户端吗？此操作不可恢复。`,
-      confirmText: '删除',
-      cancelText: '取消',
-    })
-
-    if (!confirmed) {
-      return
-    }
-
-    const tunnelClientIds = selectedRows.map((row) => row.tunnelClientId)
-    await service.deleteClients(tunnelClientIds)
+    await service.deleteClient(client)
   }
 
   return {
@@ -395,9 +336,6 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
     handleConnect,
     handleDisconnect,
     handleDelete,
-    handleBatchConnect,
-    handleBatchDisconnect,
-    handleBatchDelete,
   }
 }
 

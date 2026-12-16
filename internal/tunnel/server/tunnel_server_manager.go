@@ -135,35 +135,39 @@ func (m *TunnelServerManager) loadAllServersFromDB(ctx context.Context) error {
 // 返回:
 //   - error: 错误信息
 func (m *TunnelServerManager) Start(ctx context.Context, serverID string) error {
+	// 每次启动都读库，避免缓存里仍是旧 AuthToken / 端口
+	config, err := m.repository.GetByID(ctx, serverID)
+	if err != nil {
+		return fmt.Errorf("failed to load tunnel server config: %w", err)
+	}
+	if config == nil {
+		return fmt.Errorf("tunnel server not found in database: %s", serverID)
+	}
+
 	m.mutex.Lock()
-	defer m.mutex.Unlock()
-
 	server, exists := m.servers[serverID]
-	if !exists {
-		// 服务器实例不存在，从数据库重新加载
-		logger.Info("Tunnel server not found in cache, loading from database", map[string]interface{}{
-			"serverID": serverID,
+	if exists {
+		if server.IsRunning() {
+			server.ApplyAuthConfig(config.TokenAuth, config.AuthToken)
+		} else {
+			server.ApplyStartupConfig(config)
+		}
+		logger.Info("Tunnel server config refreshed from database before start", map[string]interface{}{
+			"serverID":    serverID,
+			"controlPort": config.ControlPort,
 		})
-
-		config, err := m.repository.GetByID(ctx, serverID)
-		if err != nil {
-			return fmt.Errorf("failed to load tunnel server config: %w", err)
-		}
-		if config == nil {
-			return fmt.Errorf("tunnel server not found in database: %s", serverID)
-		}
-
-		// 创建服务器实例
+	} else {
 		server = NewTunnelServer(config, m.repository)
 		m.servers[serverID] = server
-
 		logger.Info("Tunnel server loaded from database", map[string]interface{}{
 			"serverID":    serverID,
 			"serverName":  config.ServerName,
 			"controlPort": config.ControlPort,
 		})
 	}
+	m.mutex.Unlock()
 
+	// Listen/启动不可持有管理器锁
 	if err := server.Start(ctx); err != nil {
 		return fmt.Errorf("failed to start tunnel server %s: %w", serverID, err)
 	}
@@ -187,25 +191,29 @@ func (m *TunnelServerManager) Start(ctx context.Context, serverID string) error 
 //   - error: 错误信息
 func (m *TunnelServerManager) StartAll(ctx context.Context) error {
 	m.mutex.Lock()
-	defer m.mutex.Unlock()
+	serverIDs := make([]string, 0, len(m.servers))
+	for id := range m.servers {
+		serverIDs = append(serverIDs, id)
+	}
+	count := len(serverIDs)
+	m.mutex.Unlock()
 
 	logger.Info("Starting all tunnel servers", map[string]interface{}{
-		"count": len(m.servers),
+		"count": count,
 	})
 
-	// 启动所有隧道服务器
-	for serverID, server := range m.servers {
-		if err := server.Start(ctx); err != nil {
+	for _, serverID := range serverIDs {
+		// 与手动 Start 一致：启动前读库刷新 AuthToken 等配置
+		if err := m.Start(ctx, serverID); err != nil {
 			logger.Error("Failed to start tunnel server", map[string]interface{}{
 				"serverID": serverID,
 				"error":    err.Error(),
 			})
-			// 继续启动其他服务器，不中断
 		}
 	}
 
 	logger.Info("All tunnel servers started", map[string]interface{}{
-		"count": len(m.servers),
+		"count": count,
 	})
 
 	return nil

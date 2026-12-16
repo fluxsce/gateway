@@ -257,12 +257,12 @@ export function useTunnelServiceModel() {
     },
     {
       field: 'useEncryption',
-      label: '启用加密',
+      label: '对外端口TLS',
       type: 'select',
       tabKey: 'advanced',
       span: 12,
       options: YES_NO_OPTIONS,
-      tips: '是否对传输数据进行加密',
+      tips: '在服务端 RemotePort 对外终结 TLS（使用隧道服务端证书）。serviceType=https 时也会启用。需先在隧道服务端配置证书',
     },
     {
       field: 'useCompression',

@@ -17,8 +17,9 @@
 </template>
 
 <script lang="ts" setup>
+import { useModuleI18n } from '@/hooks/useModuleI18n'
 import { RsTabs, type RsTabItem } from '@/ui'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RegistClientList } from './components/regist-client'
 import TunnelServerManagement from './components/tunnel-server/TunnelServerManagement.vue'
 
@@ -26,13 +27,14 @@ defineOptions({
   name: 'TunnelManagement',
 })
 
+const { t } = useModuleI18n('hub0060')
 const moduleId = 'hub0060'
 const selectedServerId = ref<string>('')
 const activeTab = ref('server')
-const tabItems: RsTabItem[] = [
-  { value: 'server', label: '服务器管理' },
-  { value: 'clients', label: '客户端注册列表' },
-]
+const tabItems = computed<RsTabItem[]>(() => [
+  { value: 'server', label: t('tabs.servers') },
+  { value: 'clients', label: t('tabs.clients') },
+])
 </script>
 
 <style lang="scss" scoped>

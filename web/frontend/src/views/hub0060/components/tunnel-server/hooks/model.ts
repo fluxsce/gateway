@@ -6,10 +6,11 @@
 import type { RsDataFormField } from '@/components/form/rs-data'
 import type { RsSearchFormProps } from '@/components/form/rs-search'
 import type { RsGridColumn, RsGridMenuConfig, RsGridPaginationConfig } from '@/components/rs-grid'
+import { useModuleI18n } from '@/hooks/useModuleI18n'
 import type { PageInfoObj } from '@/types/api'
 import { RsTag, type RsTagVariant } from '@/ui'
 import { formatDate } from '@/utils/format'
-import { h, ref } from 'vue'
+import { h, reactive, ref, watch } from 'vue'
 import type { TunnelServer } from '../../../types'
 
 /**
@@ -37,21 +38,10 @@ function getServerStatusVariant(status: string): RsTagVariant {
 }
 
 /**
- * 获取服务器状态展示文案
- */
-function getServerStatusText(status: string): string {
-  const statusMap: Record<string, string> = {
-    running: '运行中',
-    stopped: '已停止',
-    error: '错误',
-  }
-  return statusMap[status] || '未知'
-}
-
-/**
  * 隧道服务器管理 Model
  */
 export function useTunnelServerModel() {
+  const { t, locale } = useModuleI18n('hub0060')
   // ============= 数据状态 =============
   const moduleId = 'hub0060'
   /** 加载状态 */
@@ -63,89 +53,33 @@ export function useTunnelServerModel() {
   /** 后端分页信息对象 */
   const pageInfo = ref<PageInfoObj | undefined>()
 
+  function getServerStatusText(status: string): string {
+    const statusMap: Record<string, string> = {
+      running: t('options.status.running'),
+      stopped: t('options.status.stopped'),
+      error: t('options.status.error'),
+    }
+    return statusMap[status] || t('options.status.unknown')
+  }
+
   // ============= 搜索表单配置 =============
 
   /** 搜索表单配置（符合 RsSearchFormProps 结构） */
-  const searchFormConfig: Omit<RsSearchFormProps, 'moduleId'> = {
-    fields: [
-      {
-        field: 'serverName',
-        label: '服务器名称',
-        type: 'input',
-        placeholder: '请输入服务器名称',
-        span: 6,
-        clearable: true,
-      },
-      {
-        field: 'serverStatus',
-        label: '服务器状态',
-        type: 'select',
-        placeholder: '请选择状态',
-        span: 6,
-        clearable: true,
-        options: [
-          { label: '全部', value: '' },
-          { label: '运行中', value: 'running' },
-          { label: '已停止', value: 'stopped' },
-          { label: '错误', value: 'error' },
-        ],
-      },
-      {
-        field: 'controlAddress',
-        label: '控制地址',
-        type: 'input',
-        placeholder: '请输入控制地址',
-        span: 6,
-        clearable: true,
-      },
-      {
-        field: 'activeFlag',
-        label: '活动状态',
-        type: 'select',
-        placeholder: '请选择状态',
-        span: 6,
-        clearable: true,
-        options: [
-          { label: '全部', value: '' },
-          { label: '活动', value: 'Y' },
-          { label: '非活动', value: 'N' },
-        ],
-      },
-    ],
-    toolbarButtons: [
-      {
-        key: 'add',
-        label: '新增服务器',
-        icon: 'AddOutline',
-        type: 'primary',
-        tooltip: '新增隧道服务器',
-      },
-      {
-        key: 'edit',
-        label: '编辑',
-        icon: 'CreateOutline',
-        tooltip: '编辑选中的服务器',
-      },
-      {
-        key: 'delete',
-        label: '删除',
-        icon: 'TrashOutline',
-        type: 'error',
-        tooltip: '删除选中的服务器',
-      },
-    ],
+  const searchFormConfig = reactive<Omit<RsSearchFormProps, 'moduleId'>>({
+    fields: [],
+    toolbarButtons: [],
     showSearchButton: true,
     showResetButton: true,
-  }
+  })
 
   // ============= 数据编辑表单字段配置（供 RsDataFormModal 使用） =============
-  const formTabs = [
-    { key: 'basic', label: '基础配置' },
-    { key: 'network', label: '网络配置' },
-    { key: 'security', label: '安全配置' },
-    { key: 'advanced', label: '高级配置' },
-    { key: 'other', label: '其他信息' },
-  ]
+  const formTabs = reactive([
+    { key: 'basic', label: '' },
+    { key: 'network', label: '' },
+    { key: 'security', label: '' },
+    { key: 'advanced', label: '' },
+    { key: 'other', label: '' },
+  ])
 
   const formFields: RsDataFormField[] = [
     // ============= 基础配置 Tab =============
@@ -317,7 +251,7 @@ export function useTunnelServerModel() {
     },
     {
       field: 'tlsEnable',
-      label: 'TLS加密',
+      label: '控制面 TLS',
       type: 'select',
       span: 12,
       tabKey: 'security',
@@ -326,27 +260,64 @@ export function useTunnelServerModel() {
         { label: '启用', value: 'Y' },
         { label: '禁用', value: 'N' },
       ],
-      tips: '启用TLS加密后，客户端与服务器之间的通信将使用TLS协议加密，提高数据传输安全性',
+      tips: '加密隧道客户端与服务端之间的控制连接（及同端口数据连接）。不会自动让外网业务端口变成 HTTPS',
     },
     {
-      field: 'tlsCertFile',
-      label: 'TLS证书文件',
-      type: 'input',
-      placeholder: '请输入TLS证书文件路径',
+      field: 'tlsCertFileList',
+      label: '服务端证书',
+      type: 'file',
       span: 12,
       tabKey: 'security',
       show: (formData: any) => formData?.tlsEnable === 'Y',
-      tips: 'TLS证书文件的完整路径。证书文件必须是服务器可访问的，通常为 .crt 或 .pem 格式',
+      tips: '上传 PEM 证书（.crt/.pem/.cer）。控制面 TLS，以及动态服务 https / 对外端口 TLS 共用此证书',
+      props: {
+        showDownload: true,
+        config: {
+          accept: '.crt,.pem,.cer',
+          max: 1,
+          maxSize: 10 * 1024 * 1024,
+          uploadText: '上传证书文件',
+          uploadDescription: 'PEM 格式，单文件，最大 10MB',
+        },
+      },
     },
     {
-      field: 'tlsKeyFile',
-      label: 'TLS密钥文件',
-      type: 'input',
-      placeholder: '请输入TLS密钥文件路径',
+      field: 'tlsKeyFileList',
+      label: '服务端私钥',
+      type: 'file',
       span: 12,
       tabKey: 'security',
       show: (formData: any) => formData?.tlsEnable === 'Y',
-      tips: 'TLS私钥文件的完整路径。密钥文件必须是服务器可访问的，通常为 .key 格式，需要与证书文件匹配',
+      tips: '上传与证书匹配的私钥（.key/.pem）。启用控制面 TLS 或动态对外 TLS 时必填',
+      props: {
+        showDownload: true,
+        config: {
+          accept: '.key,.pem',
+          max: 1,
+          maxSize: 10 * 1024 * 1024,
+          uploadText: '上传私钥文件',
+          uploadDescription: 'PEM 格式，单文件，最大 10MB',
+        },
+      },
+    },
+    {
+      field: 'tlsCaFileList',
+      label: 'CA 证书（可选）',
+      type: 'file',
+      span: 12,
+      tabKey: 'security',
+      show: (formData: any) => formData?.tlsEnable === 'Y',
+      tips: '可选。用于后续双向 TLS / 自定义信任链；公有 CA 场景可留空',
+      props: {
+        showDownload: true,
+        config: {
+          accept: '.crt,.pem,.cer',
+          max: 1,
+          maxSize: 10 * 1024 * 1024,
+          uploadText: '上传 CA 文件',
+          uploadDescription: 'PEM 格式，可选',
+        },
+      },
     },
 
     // ============= 高级配置 Tab =============
@@ -460,11 +431,101 @@ export function useTunnelServerModel() {
   // ============= 表格配置 =============
 
   /** 表格配置（符合 RsGrid Props 结构，排除响应式数据） */
-  const gridConfig: TunnelServerGridConfig = {
-    columns: [
+  const gridConfig = reactive<TunnelServerGridConfig>({
+    columns: [],
+    selectable: true,
+    rowKey: (row) => `${row.tunnelServerId}::${row.tenantId}`,
+    paginationConfig: {
+      show: true,
+      pageInfo: pageInfo as any,
+      align: 'right',
+    },
+    menuConfig: {
+      enabled: true,
+      items: [],
+    },
+    height: '100%',
+  })
+
+  function applyI18n() {
+    searchFormConfig.fields = [
+      {
+        field: 'serverName',
+        label: t('search.serverName'),
+        type: 'input',
+        placeholder: t('search.serverNamePlaceholder'),
+        span: 6,
+        clearable: true,
+      },
+      {
+        field: 'serverStatus',
+        label: t('search.serverStatus'),
+        type: 'select',
+        placeholder: t('search.serverStatusPlaceholder'),
+        span: 6,
+        clearable: true,
+        options: [
+          { label: t('search.all'), value: '' },
+          { label: t('options.status.running'), value: 'running' },
+          { label: t('options.status.stopped'), value: 'stopped' },
+          { label: t('options.status.error'), value: 'error' },
+        ],
+      },
+      {
+        field: 'controlAddress',
+        label: t('search.controlAddress'),
+        type: 'input',
+        placeholder: t('search.controlAddressPlaceholder'),
+        span: 6,
+        clearable: true,
+      },
+      {
+        field: 'activeFlag',
+        label: t('search.activeFlag'),
+        type: 'select',
+        placeholder: t('search.activeFlagPlaceholder'),
+        span: 6,
+        clearable: true,
+        options: [
+          { label: t('search.all'), value: '' },
+          { label: t('options.active.yes'), value: 'Y' },
+          { label: t('options.active.no'), value: 'N' },
+        ],
+      },
+    ]
+    searchFormConfig.toolbarButtons = [
+      {
+        key: 'add',
+        label: t('actions.create'),
+        icon: 'AddOutline',
+        type: 'primary',
+        tooltip: t('actions.createTooltip'),
+      },
+      {
+        key: 'edit',
+        label: t('actions.edit'),
+        icon: 'CreateOutline',
+        tooltip: t('actions.editTooltip'),
+      },
+      {
+        key: 'delete',
+        label: t('actions.delete'),
+        icon: 'TrashOutline',
+        type: 'error',
+        tooltip: t('actions.deleteTooltip'),
+      },
+    ]
+
+    formTabs[0].label = t('dialog.basicConfig')
+    formTabs[1].label = t('dialog.networkConfig')
+    formTabs[2].label = t('dialog.securityConfig')
+    formTabs[3].label = t('dialog.advancedConfig')
+    formTabs[4].label = t('dialog.otherInfo')
+
+    gridConfig.columns = [
       {
         key: 'serverName',
-        title: '服务器名称',
+        title: t('table.serverName'),
         width: 180,
         sortable: true,
         ellipsis: true,
@@ -477,21 +538,21 @@ export function useTunnelServerModel() {
       },
       {
         key: 'controlAddress',
-        title: '控制地址',
+        title: t('table.controlAddress'),
         width: 140,
         ellipsis: true,
         formatter: (_value, row) => `${row.controlAddress}:${row.controlPort}`,
       },
       {
         key: 'dashboardPort',
-        title: '管理端口',
+        title: t('table.dashboardPort'),
         width: 90,
         align: 'center',
         formatter: (value) => (typeof value === 'number' ? String(value) : '-'),
       },
       {
         key: 'serverStatus',
-        title: '状态',
+        title: t('table.status'),
         width: 90,
         align: 'center',
         render: (row) =>
@@ -503,66 +564,66 @@ export function useTunnelServerModel() {
       },
       {
         key: 'vhostHttpPort',
-        title: 'HTTP端口',
+        title: t('table.httpPort'),
         width: 90,
         align: 'center',
         formatter: (value) => (typeof value === 'number' ? String(value) : '-'),
       },
       {
         key: 'vhostHttpsPort',
-        title: 'HTTPS端口',
+        title: t('table.httpsPort'),
         width: 100,
         align: 'center',
         formatter: (value) => (typeof value === 'number' ? String(value) : '-'),
       },
       {
         key: 'maxClients',
-        title: '最大客户端',
+        title: t('table.maxClients'),
         width: 100,
         align: 'center',
         render: (row) => h('span', { class: 'text-primary font-bold' }, row.maxClients || '-'),
       },
       {
         key: 'tokenAuth',
-        title: 'Token认证',
+        title: t('table.tokenAuth'),
         width: 90,
         align: 'center',
         render: (row) =>
           h(
             RsTag,
             { variant: row.tokenAuth === 'Y' ? 'success' : 'default', size: 'sm' },
-            () => (row.tokenAuth === 'Y' ? '启用' : '禁用'),
+            () => (row.tokenAuth === 'Y' ? t('options.auth.enabled') : t('options.auth.disabled')),
           ),
       },
       {
         key: 'tlsEnable',
-        title: 'TLS',
+        title: t('table.tls'),
         width: 70,
         align: 'center',
         render: (row) =>
           h(
             RsTag,
             { variant: row.tlsEnable === 'Y' ? 'success' : 'default', size: 'sm' },
-            () => (row.tlsEnable === 'Y' ? '启用' : '禁用'),
+            () => (row.tlsEnable === 'Y' ? t('options.auth.enabled') : t('options.auth.disabled')),
           ),
       },
       {
         key: 'heartbeatInterval',
-        title: '心跳间隔(秒)',
+        title: t('table.heartbeatInterval'),
         width: 110,
         align: 'center',
         formatter: (value) => (typeof value === 'number' ? `${value}s` : '-'),
       },
       {
         key: 'heartbeatTimeout',
-        title: '心跳超时(秒)',
+        title: t('table.heartbeatTimeout'),
         width: 110,
         align: 'center',
         formatter: (value) => (typeof value === 'number' ? `${value}s` : '-'),
       },
       {
         key: 'startTime',
-        title: '启动时间',
+        title: t('table.startTime'),
         width: 180,
         sortable: true,
         ellipsis: true,
@@ -570,7 +631,7 @@ export function useTunnelServerModel() {
       },
       {
         key: 'addTime',
-        title: '创建时间',
+        title: t('table.createTime'),
         width: 180,
         sortable: true,
         ellipsis: true,
@@ -578,43 +639,37 @@ export function useTunnelServerModel() {
       },
       {
         key: 'addWho',
-        title: '创建人',
+        title: t('table.createBy'),
         width: 100,
         ellipsis: true,
       },
       {
         key: 'activeFlag',
-        title: '活动状态',
+        title: t('table.activeFlag'),
         width: 100,
         align: 'center',
         render: (row) =>
           h(
             RsTag,
             { variant: row.activeFlag === 'Y' ? 'success' : 'default', size: 'sm' },
-            () => (row.activeFlag === 'Y' ? '活动' : '非活动'),
+            () => (row.activeFlag === 'Y' ? t('options.active.yes') : t('options.active.no')),
           ),
       },
-    ],
-    selectable: true,
-    rowKey: (row) => `${row.tunnelServerId}::${row.tenantId}`,
-    paginationConfig: {
-      show: true,
-      pageInfo: pageInfo as any,
-      align: 'right',
-    },
-    menuConfig: {
+    ]
+    gridConfig.menuConfig = {
       enabled: true,
       items: [
-        { key: 'view', label: '查看详情', icon: 'eye' },
-        { key: 'edit', label: '编辑', icon: 'pencil' },
-        { key: 'delete', label: '删除', icon: 'trash-2', danger: true },
-        { key: 'start', label: '启动服务器', icon: 'play' },
-        { key: 'stop', label: '停止服务器', icon: 'square' },
-        { key: 'restart', label: '重启服务器', icon: 'refresh-cw' },
+        { key: 'view', label: t('actions.viewDetail'), icon: 'eye' },
+        { key: 'edit', label: t('actions.edit'), icon: 'pencil' },
+        { key: 'delete', label: t('actions.delete'), icon: 'trash-2', danger: true },
+        { key: 'start', label: t('actions.startServer'), icon: 'play' },
+        { key: 'stop', label: t('actions.stopServer'), icon: 'square' },
+        { key: 'restart', label: t('actions.restartServer'), icon: 'refresh-cw' },
       ],
-    },
-    height: '100%',
+    }
   }
+
+  watch(locale, applyI18n, { immediate: true })
 
   // ============= 辅助方法 =============
 

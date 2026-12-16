@@ -4,6 +4,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"gateway/internal/tunnel/types"
@@ -112,7 +113,9 @@ func (r *TunnelServerRepositoryImpl) Update(ctx context.Context, server *types.T
 			serverName = ?, serverDescription = ?, controlAddress = ?,
 			controlPort = ?, dashboardPort = ?, vhostHttpPort = ?, vhostHttpsPort = ?,
 			maxClients = ?, tokenAuth = ?, authToken = ?, tlsEnable = ?,
-			tlsCertFile = ?, tlsKeyFile = ?, heartbeatInterval = ?, heartbeatTimeout = ?,
+			tlsCertFile = ?, tlsKeyFile = ?, tlsCaFile = ?,
+			tlsCertContent = ?, tlsKeyContent = ?, tlsCaContent = ?,
+			heartbeatInterval = ?, heartbeatTimeout = ?,
 			logLevel = ?, maxPortsPerClient = ?, allowPorts = ?, serverStatus = ?,
 			startTime = ?, configVersion = ?, editTime = ?, editWho = ?,
 			oprSeqFlag = ?, currentVersion = ?, noteText = ?, extProperty = ?
@@ -123,7 +126,9 @@ func (r *TunnelServerRepositoryImpl) Update(ctx context.Context, server *types.T
 		server.ServerName, server.ServerDescription, server.ControlAddress,
 		server.ControlPort, server.DashboardPort, server.VhostHttpPort, server.VhostHttpsPort,
 		server.MaxClients, server.TokenAuth, server.AuthToken, server.TlsEnable,
-		server.TlsCertFile, server.TlsKeyFile, server.HeartbeatInterval, server.HeartbeatTimeout,
+		server.TlsCertFile, server.TlsKeyFile, server.TlsCaFile,
+		server.TlsCertContent, server.TlsKeyContent, server.TlsCaContent,
+		server.HeartbeatInterval, server.HeartbeatTimeout,
 		server.LogLevel, server.MaxPortsPerClient, server.AllowPorts, server.ServerStatus,
 		server.StartTime, server.ConfigVersion, server.EditTime, server.EditWho,
 		server.OprSeqFlag, server.CurrentVersion, server.NoteText, server.ExtProperty,
@@ -138,6 +143,29 @@ func (r *TunnelServerRepositoryImpl) Update(ctx context.Context, server *types.T
 		return errors.New("隧道服务器数据已被其他用户修改，请刷新后重试")
 	}
 
+	return nil
+}
+
+// UpdateStatus 仅更新运行状态与启动时间，避免 Start/Stop 用内存整行回写覆盖库中最新 Token 等配置。
+func (r *TunnelServerRepositoryImpl) UpdateStatus(ctx context.Context, serverID, status string, startTime *time.Time) error {
+	if serverID == "" {
+		return errors.New("服务器ID不能为空")
+	}
+
+	sql := `
+		UPDATE HUB_TUNNEL_SERVER SET
+			serverStatus = ?,
+			startTime = ?,
+			editTime = ?
+		WHERE tunnelServerId = ? AND activeFlag = 'Y'
+	`
+	result, err := r.db.Exec(ctx, sql, []interface{}{status, startTime, time.Now(), serverID}, true)
+	if err != nil {
+		return huberrors.WrapError(err, "更新隧道服务器状态失败")
+	}
+	if result == 0 {
+		return fmt.Errorf("未找到要更新的隧道服务器（服务器ID: %s）", serverID)
+	}
 	return nil
 }
 

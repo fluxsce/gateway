@@ -62,8 +62,14 @@ export interface TunnelClient {
   /** 认证令牌 (必填，手动输入，用于服务器身份验证) */
   authToken: string
   
-  /** 是否启用TLS加密 ('Y': 启用, 'N': 不启用) */
+  /** 是否启用控制面TLS ('Y': 启用, 'N': 不启用) */
   tlsEnable: 'Y' | 'N'
+
+  /** 可选：校验服务端证书的 CA 上传文件名 */
+  tlsCaFile?: string | null
+
+  /** 可选：校验服务端证书的 CA PEM 内容（前端上传） */
+  tlsCaContent?: string | null
   
   /** 是否自动重连 ('Y': 启用, 'N': 不启用) */
   autoReconnect: 'Y' | 'N'

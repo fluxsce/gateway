@@ -5,10 +5,20 @@
  */
 
 import { useAppMessage } from '@/composables/useAppMessage'
+import { consumeTextFileField, filesFromTextContent } from '@/utils/uploadFile'
 import type { Ref } from 'vue'
 import { ref } from 'vue'
 import type { TunnelClient } from '../../../types'
 import { useTunnelClientService } from './service'
+
+function hydrateTlsUploadFields(client: TunnelClient): TunnelClient & Record<string, any> {
+  const formData: any = { ...client }
+  formData.tlsCaFileList = filesFromTextContent(
+    client.tlsCaFile || 'ca.pem',
+    client.tlsCaContent || '',
+  )
+  return formData
+}
 
 /**
  * 隧道客户端管理页面级 Hook
@@ -24,7 +34,7 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
   // 表单对话框状态（新增/编辑/查看共用）
   const formDialogVisible = ref(false)
   const formDialogMode = ref<'create' | 'edit' | 'view'>('create')
-  const currentEditClient = ref<TunnelClient | null>(null)
+  const currentEditClient = ref<(TunnelClient & Record<string, any>) | null>(null)
 
   // ============= 搜索和分页 =============
 
@@ -155,22 +165,13 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
     }
 
     try {
-      // 获取最新数据
       const latestClient = await service.getClientDetail(client.tunnelClientId)
-      if (latestClient) {
-        formDialogMode.value = 'edit'
-        currentEditClient.value = latestClient
-        formDialogVisible.value = true
-      } else {
-        // 降级：使用传入的数据
-        formDialogMode.value = 'edit'
-        currentEditClient.value = client
-        formDialogVisible.value = true
-      }
-    } catch (error) {
-      // 降级：使用传入的数据
       formDialogMode.value = 'edit'
-      currentEditClient.value = client
+      currentEditClient.value = hydrateTlsUploadFields(latestClient || client)
+      formDialogVisible.value = true
+    } catch (error) {
+      formDialogMode.value = 'edit'
+      currentEditClient.value = hydrateTlsUploadFields(client)
       formDialogVisible.value = true
     }
   }
@@ -185,22 +186,13 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
     }
 
     try {
-      // 获取最新数据
       const latestClient = await service.getClientDetail(client.tunnelClientId)
-      if (latestClient) {
-        formDialogMode.value = 'view'
-        currentEditClient.value = latestClient
-        formDialogVisible.value = true
-      } else {
-        // 降级：使用传入的数据
-        formDialogMode.value = 'view'
-        currentEditClient.value = client
-        formDialogVisible.value = true
-      }
-    } catch (error) {
-      // 降级：使用传入的数据
       formDialogMode.value = 'view'
-      currentEditClient.value = client
+      currentEditClient.value = hydrateTlsUploadFields(latestClient || client)
+      formDialogVisible.value = true
+    } catch (error) {
+      formDialogMode.value = 'view'
+      currentEditClient.value = hydrateTlsUploadFields(client)
       formDialogVisible.value = true
     }
   }
@@ -226,21 +218,34 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
     }
 
     try {
+      const processedData = { ...formData }
+      const editFallback = formDialogMode.value === 'edit' ? currentEditClient.value : null
+
+      await consumeTextFileField(processedData, 'tlsCaFileList', 'tlsCaContent', 'tlsCaFile', {
+        fallbackPath: editFallback?.tlsCaFile || undefined,
+      })
+
+      if (processedData.tlsCaContent == null && editFallback?.tlsCaContent != null) {
+        processedData.tlsCaContent = editFallback.tlsCaContent
+      }
+
       const submitData: Partial<TunnelClient> = {
-        tunnelClientId: formData.tunnelClientId,
-        clientName: formData.clientName,
-        clientDescription: formData.clientDescription,
-        serverAddress: formData.serverAddress,
-        serverPort: formData.serverPort,
-        authToken: formData.authToken,
-        tlsEnable: formData.tlsEnable,
-        autoReconnect: formData.autoReconnect,
-        maxRetries: formData.maxRetries,
-        retryInterval: formData.retryInterval,
-        heartbeatInterval: formData.heartbeatInterval,
-        heartbeatTimeout: formData.heartbeatTimeout,
-        activeFlag: formData.activeFlag,
-        noteText: formData.noteText,
+        tunnelClientId: processedData.tunnelClientId,
+        clientName: processedData.clientName,
+        clientDescription: processedData.clientDescription,
+        serverAddress: processedData.serverAddress,
+        serverPort: processedData.serverPort,
+        authToken: processedData.authToken,
+        tlsEnable: processedData.tlsEnable,
+        tlsCaFile: processedData.tlsCaFile || null,
+        tlsCaContent: processedData.tlsCaContent || null,
+        autoReconnect: processedData.autoReconnect,
+        maxRetries: processedData.maxRetries,
+        retryInterval: processedData.retryInterval,
+        heartbeatInterval: processedData.heartbeatInterval,
+        heartbeatTimeout: processedData.heartbeatTimeout,
+        activeFlag: processedData.activeFlag,
+        noteText: processedData.noteText,
       }
 
       let success = false

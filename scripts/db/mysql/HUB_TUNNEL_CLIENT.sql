@@ -12,6 +12,8 @@ CREATE TABLE `HUB_TUNNEL_CLIENT` (
                                      `serverPort` INT NOT NULL DEFAULT 7000 COMMENT '服务器控制端口',
                                      `authToken` VARCHAR(100) NOT NULL COMMENT '认证令牌',
                                      `tlsEnable` VARCHAR(1) NOT NULL DEFAULT 'N' COMMENT '启用TLS(N禁用,Y启用)',
+                                     `tlsCaFile` VARCHAR(255) DEFAULT NULL COMMENT 'TLS CA文件名（上传）',
+                                     `tlsCaContent` MEDIUMTEXT DEFAULT NULL COMMENT 'TLS CA PEM内容',
                                      `autoReconnect` VARCHAR(1) NOT NULL DEFAULT 'Y' COMMENT '自动重连(N禁用,Y启用)',
                                      `maxRetries` INT NOT NULL DEFAULT 5 COMMENT '最大重试次数',
                                      `retryInterval` INT NOT NULL DEFAULT 20 COMMENT '重试间隔(秒)',

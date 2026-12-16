@@ -104,7 +104,7 @@ func (r *TunnelClientRepositoryImpl) Update(ctx context.Context, client *types.T
 		UPDATE HUB_TUNNEL_CLIENT SET
 			clientName = ?, clientDescription = ?, clientVersion = ?, operatingSystem = ?,
 			clientIpAddress = ?, clientMacAddress = ?, serverAddress = ?, serverPort = ?,
-			authToken = ?, tlsEnable = ?, autoReconnect = ?, maxRetries = ?, retryInterval = ?,
+			authToken = ?, tlsEnable = ?, tlsCaFile = ?, tlsCaContent = ?, autoReconnect = ?, maxRetries = ?, retryInterval = ?,
 			heartbeatInterval = ?, heartbeatTimeout = ?, connectionStatus = ?, lastConnectTime = ?,
 			lastDisconnectTime = ?, totalConnectTime = ?, reconnectCount = ?, serviceCount = ?,
 			lastHeartbeat = ?, clientConfig = ?, editTime = ?, editWho = ?, oprSeqFlag = ?,
@@ -115,7 +115,7 @@ func (r *TunnelClientRepositoryImpl) Update(ctx context.Context, client *types.T
 	result, err := r.db.Exec(ctx, sql, []interface{}{
 		client.ClientName, client.ClientDescription, client.ClientVersion, client.OperatingSystem,
 		client.ClientIpAddress, client.ClientMacAddress, client.ServerAddress, client.ServerPort,
-		client.AuthToken, client.TlsEnable, client.AutoReconnect, client.MaxRetries, client.RetryInterval,
+		client.AuthToken, client.TlsEnable, client.TlsCaFile, client.TlsCaContent, client.AutoReconnect, client.MaxRetries, client.RetryInterval,
 		client.HeartbeatInterval, client.HeartbeatTimeout, client.ConnectionStatus, client.LastConnectTime,
 		client.LastDisconnectTime, client.TotalConnectTime, client.ReconnectCount, client.ServiceCount,
 		client.LastHeartbeat, client.ClientConfig, client.EditTime, client.EditWho, client.OprSeqFlag,

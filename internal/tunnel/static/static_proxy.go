@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"gateway/internal/tunnel/security"
 	"gateway/internal/tunnel/storage"
 	"gateway/internal/tunnel/types"
 	"gateway/pkg/logger"
@@ -98,17 +99,35 @@ func (p *staticProxy) Start(ctx context.Context) error {
 	// 重新创建内部 context（确保之前的 cancel 不会影响新启动）
 	p.ctx, p.cancel = context.WithCancel(context.Background())
 
-	// 创建监听器
+	// 创建监听器（TlsEnable=Y 时对外口套 TLS）
 	address := net.JoinHostPort(p.server.ListenAddress, fmt.Sprintf("%d", p.server.ListenPort))
-	listener, err := net.Listen(p.server.ServerType, address)
+	network := p.server.ServerType
+	if network == "" {
+		network = "tcp"
+	}
+	tlsEnable := security.IsYN(p.server.TlsEnable)
+	listener, err := security.ListenTCPOrTLSResolved(
+		network,
+		address,
+		tlsEnable,
+		security.Deref(p.server.TlsCertContent),
+		security.Deref(p.server.TlsKeyContent),
+		security.Deref(p.server.TlsCertFile),
+		security.Deref(p.server.TlsKeyFile),
+	)
 	if err != nil {
-		return fmt.Errorf("failed to listen on %s: %w", address, err)
+		return fmt.Errorf("failed to listen on %s (tls=%v): %w", address, tlsEnable, err)
 	}
 
 	p.listener = listener
 	now := time.Now()
 	p.server.ServerStatus = "running"
 	p.server.StartTime = &now
+	logger.Info("Static proxy listener started", map[string]interface{}{
+		"serverID": p.server.TunnelStaticServerId,
+		"address":  address,
+		"tls":      tlsEnable,
+	})
 
 	// 更新数据库（使用外部 ctx，允许调用方控制超时）
 	if err := p.staticServerRepo.Update(ctx, p.server); err != nil {

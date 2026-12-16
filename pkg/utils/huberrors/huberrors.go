@@ -198,3 +198,25 @@ func GetRootCause(err error) error {
 	}
 	return err
 }
+
+// UserMessage 返回适合展示给前端/用户的错误文案。
+// 串联 HubError.Message 与嵌套原因，不附带文件路径、行号或调用栈。
+func UserMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+	if hubErr, ok := err.(*HubError); ok {
+		msg := strings.TrimSpace(hubErr.Message)
+		if hubErr.Err != nil {
+			inner := UserMessage(hubErr.Err)
+			if inner != "" {
+				if msg == "" {
+					return inner
+				}
+				return msg + ": " + inner
+			}
+		}
+		return msg
+	}
+	return strings.TrimSpace(err.Error())
+}

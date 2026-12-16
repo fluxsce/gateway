@@ -1,109 +1,25 @@
 <template>
   <div class="tunnel-server-stats">
-    <div class="stats-grid stats-grid--summary">
-      <RsCard class="stat-card" size="sm" variant="outlined" hoverable>
-        <div class="stat-content">
-          <div class="stat-icon total">
-            <RsIcon name="server" :size="18" />
-          </div>
-          <div class="stat-info">
-            <div class="stat-value">{{ statistics.totalServers || 1 }}</div>
-            <div class="stat-label">总服务器数</div>
-          </div>
-        </div>
-      </RsCard>
-
-      <RsCard class="stat-card" size="sm" variant="outlined" hoverable>
-        <div class="stat-content">
-          <div class="stat-icon running">
-            <RsIcon name="play" :size="18" />
-          </div>
-          <div class="stat-info">
-            <div class="stat-value">{{ statistics.runningServers || 0 }}</div>
-            <div class="stat-label">运行中</div>
-          </div>
-        </div>
-      </RsCard>
-
-      <RsCard class="stat-card" size="sm" variant="outlined" hoverable>
-        <div class="stat-content">
-          <div class="stat-icon stopped">
-            <RsIcon name="square" :size="18" />
-          </div>
-          <div class="stat-info">
-            <div class="stat-value">{{ statistics.stoppedServers || 0 }}</div>
-            <div class="stat-label">已停止</div>
-          </div>
-        </div>
-      </RsCard>
-
-      <RsCard class="stat-card" size="sm" variant="outlined" hoverable>
-        <div class="stat-content">
-          <div class="stat-icon error">
-            <RsIcon name="circle-alert" :size="18" />
-          </div>
-          <div class="stat-info">
-            <div class="stat-value">{{ statistics.errorServers || 0 }}</div>
-            <div class="stat-label">错误状态</div>
-          </div>
-        </div>
-      </RsCard>
-    </div>
-
-    <div class="stats-grid stats-grid--detail">
-      <RsCard class="detail-card" size="sm" variant="outlined" hoverable>
-        <template #header>
-          <div class="card-header">
-            <RsIcon name="users" :size="16" />
-            <span>客户端统计</span>
-          </div>
-        </template>
-        <div class="detail-content">
-          <div class="detail-item">
-            <div class="detail-label">总客户端数</div>
-            <div class="detail-value primary">{{ statistics.totalClients || 0 }}</div>
-          </div>
-          <div class="detail-progress">
-            <div class="progress-track">
-              <div
-                class="progress-bar"
-                :style="{ width: `${clientUsagePercentage}%`, background: getProgressColor(clientUsagePercentage) }"
-              />
-            </div>
-            <div class="progress-text">{{ clientUsagePercentage }}% 使用率</div>
-          </div>
-        </div>
-      </RsCard>
-
-      <RsCard class="detail-card" size="sm" variant="outlined" hoverable>
-        <template #header>
-          <div class="card-header">
-            <RsIcon name="link" :size="16" />
-            <span>连接统计</span>
-          </div>
-        </template>
-        <div class="detail-content">
-          <div class="detail-item">
-            <div class="detail-label">总连接数</div>
-            <div class="detail-value success">{{ statistics.totalConnections || 0 }}</div>
-          </div>
-          <div class="detail-progress">
-            <div class="progress-track">
-              <div
-                class="progress-bar"
-                :style="{ width: `${connectionUsagePercentage}%`, background: getProgressColor(connectionUsagePercentage) }"
-              />
-            </div>
-            <div class="progress-text">{{ connectionUsagePercentage }}% 负载</div>
-          </div>
-        </div>
-      </RsCard>
+    <div
+      v-for="item in summaryItems"
+      :key="item.key"
+      class="tunnel-server-stats__item"
+      :data-tone="item.tone"
+    >
+      <div class="tunnel-server-stats__icon">
+        <RsIcon :name="item.icon" :size="14" />
+      </div>
+      <div class="tunnel-server-stats__meta">
+        <div class="tunnel-server-stats__value">{{ item.value }}</div>
+        <div class="tunnel-server-stats__label">{{ item.label }}</div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { RsCard, RsIcon } from '@/ui'
+import { useModuleI18n } from '@/hooks/useModuleI18n'
+import { RsIcon } from '@/ui'
 import { computed } from 'vue'
 import type { TunnelServerStats } from '../../types/index'
 
@@ -111,164 +27,140 @@ defineOptions({
   name: 'TunnelServerStats',
 })
 
+const { t } = useModuleI18n('hub0060')
+
 interface Props {
   statistics: TunnelServerStats
 }
 
 const props = defineProps<Props>()
 
-const clientUsagePercentage = computed(() => {
-  const maxClients = 1000
-  const clients = props.statistics.totalClients || 0
-  return Math.min(Math.round((clients / maxClients) * 100), 100)
-})
-
-const connectionUsagePercentage = computed(() => {
-  const maxConnections = 5000
-  const connections = props.statistics.totalConnections || 0
-  return Math.min(Math.round((connections / maxConnections) * 100), 100)
-})
-
-const getProgressColor = (percentage: number) => {
-  if (percentage < 50) return '#52c41a'
-  if (percentage < 80) return '#faad14'
-  return '#ff4d4f'
-}
+const summaryItems = computed(() => [
+  {
+    key: 'total',
+    tone: 'primary',
+    icon: 'server',
+    value: props.statistics.totalServers || 0,
+    label: t('stats.totalServers'),
+  },
+  {
+    key: 'running',
+    tone: 'success',
+    icon: 'play',
+    value: props.statistics.runningServers || 0,
+    label: t('stats.runningServers'),
+  },
+  {
+    key: 'stopped',
+    tone: 'warning',
+    icon: 'square',
+    value: props.statistics.stoppedServers || 0,
+    label: t('stats.stoppedServers'),
+  },
+  {
+    key: 'error',
+    tone: 'danger',
+    icon: 'circle-alert',
+    value: props.statistics.errorServers || 0,
+    label: t('stats.errorServers'),
+  },
+  {
+    key: 'clients',
+    tone: 'info',
+    icon: 'users',
+    value: props.statistics.totalClients || 0,
+    label: t('stats.totalClients'),
+  },
+  {
+    key: 'connections',
+    tone: 'neutral',
+    icon: 'link',
+    value: props.statistics.totalConnections || 0,
+    label: t('stats.totalConnections'),
+  },
+])
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .tunnel-server-stats {
-  width: 100%;
-  padding: var(--g-space-sm) 0;
-}
-
-.stats-grid {
   display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
+  width: 100%;
+  padding: 4px 0 8px;
 }
 
-.stats-grid--summary {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.stats-grid--detail {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 8px;
-}
-
-.stat-card {
-  cursor: pointer;
-}
-
-.stat-content {
+.tunnel-server-stats__item {
   display: flex;
   align-items: center;
-  width: 100%;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rs-border, rgba(0, 0, 0, 0.08));
+  border-radius: 8px;
+  background: var(--rs-bg, #fff);
 }
 
-.stat-icon {
+.tunnel-server-stats__icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  margin-right: 10px;
-  color: #fff;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--rs-color-primary, #722ed1);
+  background: color-mix(in srgb, var(--rs-color-primary, #722ed1) 12%, transparent);
 }
 
-.stat-icon.total {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+.tunnel-server-stats__item[data-tone='success'] .tunnel-server-stats__icon {
+  color: #389e0d;
+  background: rgba(82, 196, 26, 0.12);
 }
 
-.stat-icon.running {
-  background: linear-gradient(135deg, #52c41a 0%, #73d13d 100%);
+.tunnel-server-stats__item[data-tone='warning'] .tunnel-server-stats__icon {
+  color: #d48806;
+  background: rgba(250, 173, 20, 0.14);
 }
 
-.stat-icon.stopped {
-  background: linear-gradient(135deg, #faad14 0%, #ffc53d 100%);
+.tunnel-server-stats__item[data-tone='danger'] .tunnel-server-stats__icon {
+  color: #cf1322;
+  background: rgba(255, 77, 79, 0.12);
 }
 
-.stat-icon.error {
-  background: linear-gradient(135deg, #ff4d4f 0%, #ff7875 100%);
+.tunnel-server-stats__item[data-tone='info'] .tunnel-server-stats__icon {
+  color: #0958d9;
+  background: rgba(24, 144, 255, 0.12);
 }
 
-.stat-info {
-  flex: 1;
+.tunnel-server-stats__item[data-tone='neutral'] .tunnel-server-stats__icon {
+  color: #595959;
+  background: rgba(0, 0, 0, 0.06);
 }
 
-.stat-value {
-  font-size: 20px;
+.tunnel-server-stats__meta {
+  min-width: 0;
+}
+
+.tunnel-server-stats__value {
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1;
-  margin-bottom: 2px;
-  color: var(--rs-text, var(--n-text-color));
+  line-height: 1.1;
+  color: var(--rs-text, inherit);
 }
 
-.stat-label {
+.tunnel-server-stats__label {
+  margin-top: 2px;
   font-size: 11px;
-  color: var(--rs-muted, var(--n-text-color-2));
-  font-weight: 500;
-}
-
-.detail-card {
-  min-height: 90px;
-}
-
-.card-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.detail-content {
-  padding: 8px 0;
-}
-
-.detail-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.detail-label {
-  font-size: 12px;
-  color: var(--rs-muted, var(--n-text-color-2));
-}
-
-.detail-value {
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.detail-value.primary {
-  color: #1890ff;
-}
-
-.detail-value.success {
-  color: #52c41a;
-}
-
-.progress-track {
-  height: 6px;
+  color: var(--rs-muted, var(--n-text-color-2, #8c8c8c));
+  white-space: nowrap;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--rs-border, rgba(0, 0, 0, 0.08));
+  text-overflow: ellipsis;
 }
 
-.progress-bar {
-  height: 100%;
-  border-radius: inherit;
-  transition: width 0.2s ease;
-}
-
-.progress-text {
-  font-size: 11px;
-  color: var(--rs-muted, var(--n-text-color-2));
-  text-align: center;
-  margin-top: 3px;
+@media (max-width: 1280px) {
+  .tunnel-server-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 </style>

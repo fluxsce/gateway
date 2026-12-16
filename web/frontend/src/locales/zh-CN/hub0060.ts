@@ -14,47 +14,116 @@ export default {
     errorServers: '错误状态',
     totalClients: '总客户端数',
     totalConnections: '总连接数',
+    clientStats: '客户端统计',
+    connectionStats: '连接统计',
     clientUsage: '使用率',
     connectionLoad: '负载',
+    usagePercent: '{percent}% 使用率',
+    loadPercent: '{percent}% 负载',
     healthyServers: '健康服务器',
     stoppedServersStat: '停止服务器',
     abnormalServers: '异常服务器',
-    healthOverview: '健康状态概览'
+    healthOverview: '健康状态概览',
+  },
+
+  // 页签
+  tabs: {
+    servers: '隧道服务器',
+    clients: '已注册客户端',
+    services: '已注册服务',
   },
 
   // 表格列标题
   table: {
     serverName: '服务器名称',
     controlAddress: '控制地址',
+    dashboardPort: '管理端口',
+    httpPort: 'HTTP 端口',
+    httpsPort: 'HTTPS 端口',
     status: '状态',
-    maxClients: '客户端限制',
+    maxClients: '最大客户端',
+    tokenAuth: 'Token 认证',
     auth: '认证',
     tls: 'TLS',
+    heartbeatInterval: '心跳间隔',
+    heartbeatTimeout: '心跳超时',
     heartbeat: '心跳配置',
     startTime: '启动时间',
     createTime: '创建时间',
+    createBy: '创建人',
+    activeFlag: '活动状态',
     actions: '操作',
     running: '运行中',
     stopped: '已停止',
     error: '错误',
     enabled: '启用',
-    disabled: '禁用'
+    disabled: '禁用',
+    active: '活动',
+    inactive: '非活动',
+    serverId: '服务器 ID',
+    clientId: '客户端 ID',
+    clientName: '客户端名称',
+    serverAddress: '服务器地址',
+    clientIp: '客户端 IP',
+    clientMac: '客户端 MAC',
+    clientVersion: '客户端版本',
+    operatingSystem: '操作系统',
+    connectionStatus: '连接状态',
+    serviceCount: '服务数',
+    authenticated: '认证状态',
+    lastHeartbeat: '最后心跳',
+    serviceId: '服务 ID',
+    serviceName: '服务名称',
+    serviceType: '服务类型',
+    localAddress: '客户端目标',
+    remotePort: '服务端端口',
+    localAddressTip: '客户端本机待转发的服务地址',
+    remotePortTip: '隧道服务器对外监听的端口',
+    serviceStatus: '服务状态',
+    connectionCount: '当前连接',
+    totalConnections: '总连接数',
+    registeredTime: '注册时间',
+    lastActiveTime: '最后活动',
+  },
+
+  registClient: {
+    connected: '已连接',
+    disconnected: '已断开',
+    connecting: '连接中',
+    error: '错误',
+    authenticated: '已认证',
+    unauthenticated: '未认证',
+  },
+
+  registService: {
+    active: '活跃',
+    inactive: '未活跃',
+    error: '错误',
   },
 
   // 搜索和过滤
   search: {
-    serverName: '搜索服务器名称',
+    serverName: '服务器名称',
+    serverNamePlaceholder: '请输入服务器名称',
     serverStatus: '服务器状态',
+    serverStatusPlaceholder: '请选择状态',
     controlAddress: '控制地址',
+    controlAddressPlaceholder: '请输入控制地址',
     controlPort: '控制端口',
+    activeFlag: '活动状态',
+    activeFlagPlaceholder: '请选择状态',
+    all: '全部',
     search: '搜索',
-    reset: '重置'
+    reset: '重置',
   },
 
   // 按钮操作
   actions: {
     refresh: '刷新',
     create: '新增服务器',
+    createTooltip: '新增隧道服务器',
+    editTooltip: '编辑选中的服务器',
+    deleteTooltip: '删除选中的服务器',
     batchDelete: '批量删除',
     start: '启动',
     stop: '停止',
@@ -62,22 +131,26 @@ export default {
     test: '测试',
     edit: '编辑',
     delete: '删除',
+    viewDetail: '查看详情',
     startServer: '启动服务器',
     stopServer: '停止服务器',
     restartServer: '重启服务器',
     testConnection: '测试连接',
     editServer: '编辑服务器',
-    deleteServer: '删除服务器'
+    deleteServer: '删除服务器',
   },
 
   // 对话框
   dialog: {
-    create: '创建隧道服务器',
+    create: '新增隧道服务器',
     edit: '编辑隧道服务器',
+    view: '查看隧道服务器详情',
     basicConfig: '基础配置',
     networkConfig: '网络配置',
+    securityConfig: '安全配置',
     authConfig: '认证配置',
     advancedConfig: '高级配置',
+    otherInfo: '其他信息',
     
     // 表单字段
     form: {
@@ -106,10 +179,12 @@ export default {
       authTokenPlaceholder: '请输入或生成认证Token',
       generateToken: '生成Token',
       enableTls: '启用TLS',
-      tlsCertFile: 'TLS证书文件',
-      tlsCertFilePlaceholder: '请输入TLS证书文件路径',
-      tlsKeyFile: 'TLS私钥文件',
-      tlsKeyFilePlaceholder: '请输入TLS私钥文件路径',
+      tlsCertFile: 'TLS证书',
+      tlsCertFilePlaceholder: '请上传TLS证书（PEM）',
+      tlsKeyFile: 'TLS私钥',
+      tlsKeyFilePlaceholder: '请上传TLS私钥（PEM）',
+      tlsCaFile: 'TLS CA（可选）',
+      tlsCaFilePlaceholder: '请上传TLS CA（PEM，可选）',
       heartbeatInterval: '心跳间隔(秒)',
       heartbeatIntervalPlaceholder: '心跳间隔时间',
       heartbeatTimeout: '心跳超时(秒)',
@@ -175,8 +250,8 @@ export default {
     heartbeatTimeoutRequired: '请输入心跳超时',
     heartbeatTimeoutRange: '心跳超时应在30-600秒之间',
     authTokenRequired: '启用Token认证时必须提供认证Token',
-    tlsCertFileRequired: '启用TLS时必须提供证书文件路径',
-    tlsKeyFileRequired: '启用TLS时必须提供私钥文件路径'
+    tlsCertFileRequired: '启用TLS时必须上传证书文件',
+    tlsKeyFileRequired: '启用TLS时必须上传私钥文件'
   },
 
   // 状态选项
@@ -190,12 +265,17 @@ export default {
     status: {
       running: '运行中',
       stopped: '已停止',
-      error: '错误'
+      error: '错误',
+      unknown: '未知',
     },
     auth: {
       enabled: '启用',
       disabled: '禁用'
-    }
+    },
+    active: {
+      yes: '活动',
+      no: '非活动',
+    },
   },
 
   // 分页

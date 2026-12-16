@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gateway/internal/tunnel/security"
 	"gateway/internal/tunnel/types"
 	"gateway/pkg/logger"
 	"gateway/pkg/utils/random"
@@ -346,11 +347,29 @@ func (s *proxyServer) startServiceListener(ctx context.Context, service *types.T
 		return nil, fmt.Errorf("remote port not allocated for service %s", service.TunnelServiceId)
 	}
 
-	// 启动监听器
+	// 启动监听器。https 或 useEncryption=Y 时用隧道服务端证书对外终结 TLS。
 	listenAddr := fmt.Sprintf(":%d", *service.RemotePort)
-	listener, err := net.Listen("tcp", listenAddr)
+	publicTLS := strings.EqualFold(service.ServiceType, "https") || security.IsYN(service.UseEncryption)
+	var listener net.Listener
+	var err error
+	if publicTLS {
+		if s.tunnelServer == nil || s.tunnelServer.config == nil {
+			return nil, fmt.Errorf("public tls requires tunnel server config")
+		}
+		listener, err = security.ListenTCPOrTLSResolved(
+			"tcp",
+			listenAddr,
+			true,
+			security.Deref(s.tunnelServer.config.TlsCertContent),
+			security.Deref(s.tunnelServer.config.TlsKeyContent),
+			security.Deref(s.tunnelServer.config.TlsCertFile),
+			security.Deref(s.tunnelServer.config.TlsKeyFile),
+		)
+	} else {
+		listener, err = net.Listen("tcp", listenAddr)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to listen on port %d: %w", *service.RemotePort, err)
+		return nil, fmt.Errorf("failed to listen on port %d (tls=%v): %w", *service.RemotePort, publicTLS, err)
 	}
 
 	// 启动接受连接的协程
@@ -363,6 +382,7 @@ func (s *proxyServer) startServiceListener(ctx context.Context, service *types.T
 			"serviceId":   service.TunnelServiceId,
 			"serviceName": service.ServiceName,
 			"remotePort":  *service.RemotePort,
+			"tls":         publicTLS,
 		})
 
 		for {

@@ -1,8 +1,26 @@
 import { useAppMessage } from '@/composables/useAppMessage'
+import { consumeTextFileField, filesFromTextContent } from '@/utils/uploadFile'
 import type { Ref } from 'vue'
 import { ref } from 'vue'
 import type { TunnelServer } from '../../../types'
 import { useTunnelServerService } from './service'
+
+function hydrateTlsUploadFields(server: TunnelServer): TunnelServer & Record<string, any> {
+  const formData: any = { ...server }
+  formData.tlsCertFileList = filesFromTextContent(
+    server.tlsCertFile || 'certificate.pem',
+    server.tlsCertContent || '',
+  )
+  formData.tlsKeyFileList = filesFromTextContent(
+    server.tlsKeyFile || 'private-key.pem',
+    server.tlsKeyContent || '',
+  )
+  formData.tlsCaFileList = filesFromTextContent(
+    server.tlsCaFile || 'ca.pem',
+    server.tlsCaContent || '',
+  )
+  return formData
+}
 
 /**
  * 隧道服务器管理页面级 Hook
@@ -18,7 +36,7 @@ export function useTunnelServerPage(gridRef?: Ref<any> | any, searchFormRef?: Re
   // 表单对话框状态（新增/编辑/查看共用）
   const formDialogVisible = ref(false)
   const formDialogMode = ref<'create' | 'edit' | 'view'>('create')
-  const currentEditServer = ref<TunnelServer | null>(null)
+  const currentEditServer = ref<(TunnelServer & Record<string, any>) | null>(null)
   const submitting = ref(false)
 
   /**
@@ -40,7 +58,7 @@ export function useTunnelServerPage(gridRef?: Ref<any> | any, searchFormRef?: Re
     const latestServer = await service.viewTunnelServer(server)
     if (latestServer) {
       formDialogMode.value = 'edit'
-      currentEditServer.value = latestServer
+      currentEditServer.value = hydrateTlsUploadFields(latestServer)
       formDialogVisible.value = true
     }
   }
@@ -52,9 +70,10 @@ export function useTunnelServerPage(gridRef?: Ref<any> | any, searchFormRef?: Re
   }
 
   /** 打开查看详情对话框 */
-  const openViewDialog = (server: TunnelServer) => {
+  const openViewDialog = async (server: TunnelServer) => {
+    const latestServer = await service.viewTunnelServer(server)
     formDialogMode.value = 'view'
-    currentEditServer.value = server
+    currentEditServer.value = hydrateTlsUploadFields(latestServer || server)
     formDialogVisible.value = true
   }
 
@@ -116,8 +135,21 @@ export function useTunnelServerPage(gridRef?: Ref<any> | any, searchFormRef?: Re
 
     submitting.value = true
     try {
+      const processedData = { ...formData }
+      const editFallback = formDialogMode.value === 'edit' ? currentEditServer.value : null
+
+      await consumeTextFileField(processedData, 'tlsCertFileList', 'tlsCertContent', 'tlsCertFile', {
+        fallbackPath: editFallback?.tlsCertFile,
+      })
+      await consumeTextFileField(processedData, 'tlsKeyFileList', 'tlsKeyContent', 'tlsKeyFile', {
+        fallbackPath: editFallback?.tlsKeyFile,
+      })
+      await consumeTextFileField(processedData, 'tlsCaFileList', 'tlsCaContent', 'tlsCaFile', {
+        fallbackPath: editFallback?.tlsCaFile,
+      })
+
       if (formDialogMode.value === 'create') {
-        const success = await service.createTunnelServer(formData as Partial<TunnelServer>)
+        const success = await service.createTunnelServer(processedData as Partial<TunnelServer>)
         if (success) {
           closeFormDialog()
         }
@@ -125,13 +157,18 @@ export function useTunnelServerPage(gridRef?: Ref<any> | any, searchFormRef?: Re
         if (!currentEditServer.value) return
         const updatedServer = {
           ...currentEditServer.value,
-          ...formData,
+          ...processedData,
         } as TunnelServer
+        delete (updatedServer as any).tlsCertFileList
+        delete (updatedServer as any).tlsKeyFileList
+        delete (updatedServer as any).tlsCaFileList
         const success = await service.updateTunnelServer(updatedServer)
         if (success) {
           closeFormDialog()
         }
       }
+    } catch (error) {
+      message.error('读取证书/私钥文件失败')
     } finally {
       submitting.value = false
     }

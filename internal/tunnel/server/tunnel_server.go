@@ -13,9 +13,11 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
+	"gateway/internal/tunnel/security"
 	"gateway/internal/tunnel/storage"
 	"gateway/internal/tunnel/types"
 	"gateway/pkg/logger"
@@ -169,11 +171,11 @@ func (s *DefaultTunnelServer) Start(ctx context.Context) error {
 	s.startTime = time.Now()
 	s.stopChan = make(chan struct{})
 
-	// 更新数据库状态
+	// 仅回写运行状态，禁止用内存整行覆盖库中最新 authToken 等配置
 	if s.repository != nil {
 		s.config.ServerStatus = types.ServerStatusRunning
 		s.config.StartTime = &s.startTime
-		if err := s.repository.Update(ctx, s.config); err != nil {
+		if err := s.repository.UpdateStatus(ctx, s.config.TunnelServerId, types.ServerStatusRunning, &s.startTime); err != nil {
 			logger.Error("Failed to update server status in database", err, map[string]interface{}{
 				"serverID": s.config.TunnelServerId,
 				"status":   types.ServerStatusRunning,
@@ -284,7 +286,7 @@ func (s *DefaultTunnelServer) Stop(ctx context.Context) error {
 
 		s.config.ServerStatus = types.ServerStatusStopped
 		s.config.StartTime = nil
-		if err := s.repository.Update(dbCtx, s.config); err != nil {
+		if err := s.repository.UpdateStatus(dbCtx, s.config.TunnelServerId, types.ServerStatusStopped, nil); err != nil {
 			logger.Error("Failed to update server status in database", err, map[string]interface{}{
 				"serverID": s.config.TunnelServerId,
 				"status":   types.ServerStatusStopped,
@@ -351,6 +353,77 @@ func (s *DefaultTunnelServer) GetConfig() *types.TunnelServer {
 	return s.config
 }
 
+// effectiveAuthConfig 返回当前生效的 Token 认证开关与令牌。
+// 优先读库中最新值并回写内存，避免控制台改 Token 后仍用启动时旧值导致 invalid token。
+func (s *DefaultTunnelServer) effectiveAuthConfig() (tokenAuth, authToken string) {
+	s.mutex.RLock()
+	tokenAuth = s.config.TokenAuth
+	authToken = s.config.AuthToken
+	serverID := s.config.TunnelServerId
+	repo := s.repository
+	s.mutex.RUnlock()
+
+	if repo == nil || serverID == "" {
+		return tokenAuth, authToken
+	}
+
+	latest, err := repo.GetByID(context.Background(), serverID)
+	if err != nil || latest == nil {
+		return tokenAuth, authToken
+	}
+
+	s.mutex.Lock()
+	s.config.TokenAuth = latest.TokenAuth
+	s.config.AuthToken = latest.AuthToken
+	tokenAuth = s.config.TokenAuth
+	authToken = s.config.AuthToken
+	s.mutex.Unlock()
+	return tokenAuth, authToken
+}
+
+// ApplyAuthConfig 热更新运行中实例的认证配置（不重启监听）。
+func (s *DefaultTunnelServer) ApplyAuthConfig(tokenAuth, authToken string) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.config == nil {
+		return
+	}
+	s.config.TokenAuth = tokenAuth
+	s.config.AuthToken = authToken
+}
+
+// ApplyStartupConfig 在未运行时用库中最新配置覆盖启动相关字段。
+func (s *DefaultTunnelServer) ApplyStartupConfig(latest *types.TunnelServer) {
+	if latest == nil {
+		return
+	}
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.config == nil || s.running {
+		return
+	}
+	s.config.ServerName = latest.ServerName
+	s.config.ControlAddress = latest.ControlAddress
+	s.config.ControlPort = latest.ControlPort
+	s.config.TokenAuth = latest.TokenAuth
+	s.config.AuthToken = latest.AuthToken
+	s.config.TlsEnable = latest.TlsEnable
+	s.config.TlsCertFile = latest.TlsCertFile
+	s.config.TlsKeyFile = latest.TlsKeyFile
+	s.config.TlsCaFile = latest.TlsCaFile
+	s.config.TlsCertContent = latest.TlsCertContent
+	s.config.TlsKeyContent = latest.TlsKeyContent
+	s.config.TlsCaContent = latest.TlsCaContent
+	s.config.HeartbeatInterval = latest.HeartbeatInterval
+	s.config.HeartbeatTimeout = latest.HeartbeatTimeout
+	s.config.MaxClients = latest.MaxClients
+}
+
+// isTokenAuthEnabled TokenAuth=N 关闭；空或其它值视为开启（默认启用）。
+func isTokenAuthEnabled(tokenAuth string) bool {
+	return strings.TrimSpace(tokenAuth) != "N"
+}
+
 // RegisterClient 注册新的隧道客户端
 //
 // 当客户端与服务器建立控制连接后，通过此方法完成客户端注册。
@@ -365,10 +438,8 @@ func (s *DefaultTunnelServer) RegisterClient(ctx context.Context, client *types.
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
-	// 验证客户端认证
-	if client.AuthToken != s.config.AuthToken {
-		return fmt.Errorf("invalid auth token for client %s", client.ClientName)
-	}
+	// 令牌已在 processFirstControlMessage 中校验；此处不可再调 effectiveAuthConfig，
+	// 否则在已持有写锁时二次加锁会死锁，客户端表现为认证等响应超时。
 
 	// 检查客户端是否已存在
 	if existingClient, exists := s.connectedClients[client.TunnelClientId]; exists {
@@ -423,17 +494,29 @@ func (s *DefaultTunnelServer) RegisterClient(ctx context.Context, client *types.
 //   - error: 注销过程中的错误
 func (s *DefaultTunnelServer) UnregisterClient(ctx context.Context, clientID string) error {
 	s.mutex.Lock()
-	defer s.mutex.Unlock()
-
 	client, exists := s.connectedClients[clientID]
 	if !exists {
+		s.mutex.Unlock()
 		return fmt.Errorf("client %s is not registered", clientID)
 	}
 
-	// 注销客户端的所有服务对应的代理
-	if s.proxyServer != nil && client.Services != nil {
+	serviceIDs := make([]string, 0, len(client.Services))
+	if client.Services != nil {
 		for serviceID := range client.Services {
-			if err := s.proxyServer.StopProxy(ctx, serviceID); err != nil {
+			serviceIDs = append(serviceIDs, serviceID)
+		}
+	}
+	clientName := client.ClientName
+	delete(s.connectedClients, clientID)
+	delete(s.clientConnections, clientID)
+	proxy := s.proxyServer
+	totalClients := len(s.connectedClients)
+	s.mutex.Unlock()
+
+	// 必须在释放 s.mutex 后再停代理：StopProxy 若回调 GetConnectedClients/SendMessageToClient 会再次加锁
+	if proxy != nil {
+		for _, serviceID := range serviceIDs {
+			if err := proxy.StopProxy(ctx, serviceID); err != nil {
 				logger.Error("Failed to stop proxy for service", err, map[string]interface{}{
 					"serviceID": serviceID,
 				})
@@ -441,13 +524,10 @@ func (s *DefaultTunnelServer) UnregisterClient(ctx context.Context, clientID str
 		}
 	}
 
-	// 移除客户端注册
-	delete(s.connectedClients, clientID)
-
 	logger.Info("Client unregistered successfully", map[string]interface{}{
 		"clientID":     clientID,
-		"clientName":   client.ClientName,
-		"totalClients": len(s.connectedClients),
+		"clientName":   clientName,
+		"totalClients": totalClients,
 	})
 
 	return nil
@@ -669,6 +749,7 @@ func (s *DefaultTunnelServer) SendMessageToClient(clientID string, message *type
 }
 
 // startControlListener 启动控制端口监听
+// TlsEnable=Y 时在 TCP 之上套 TLS（证书来自 TlsCertFile/TlsKeyFile）。
 func (s *DefaultTunnelServer) startControlListener() error {
 	listenAddr := fmt.Sprintf("%s:%d", s.config.ControlAddress, s.config.ControlPort)
 	listener, err := net.Listen("tcp", listenAddr)
@@ -676,11 +757,27 @@ func (s *DefaultTunnelServer) startControlListener() error {
 		return fmt.Errorf("failed to listen on %s: %w", listenAddr, err)
 	}
 
+	tlsEnable := security.IsYN(s.config.TlsEnable)
+	if tlsEnable {
+		tlsCfg, err := security.ResolveServerTLS(
+			security.Deref(s.config.TlsCertContent),
+			security.Deref(s.config.TlsKeyContent),
+			security.Deref(s.config.TlsCertFile),
+			security.Deref(s.config.TlsKeyFile),
+		)
+		if err != nil {
+			_ = listener.Close()
+			return fmt.Errorf("control listener tls config: %w", err)
+		}
+		listener = security.WrapListenerTLS(listener, tlsCfg)
+	}
+
 	s.controlListener = listener
 
 	logger.Info("Control listener started", map[string]interface{}{
 		"address": s.config.ControlAddress,
 		"port":    s.config.ControlPort,
+		"tls":     tlsEnable,
 	})
 
 	return nil

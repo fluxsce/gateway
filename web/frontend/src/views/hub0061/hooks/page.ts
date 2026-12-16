@@ -7,10 +7,28 @@
 import type { RsSearchFormExpose } from '@/components/form/rs-search'
 import type { RsGridExpose } from '@/components/rs-grid'
 import { useAppMessage } from '@/composables/useAppMessage'
+import { consumeTextFileField, filesFromTextContent } from '@/utils/uploadFile'
 import type { Ref } from 'vue'
 import { ref } from 'vue'
 import type { TunnelStaticServer } from '../types'
 import { useStaticServerService } from './service'
+
+function hydrateTlsUploadFields(server: TunnelStaticServer): TunnelStaticServer & Record<string, any> {
+  const formData: any = { ...server }
+  formData.tlsCertFileList = filesFromTextContent(
+    server.tlsCertFile || 'certificate.pem',
+    server.tlsCertContent || '',
+  )
+  formData.tlsKeyFileList = filesFromTextContent(
+    server.tlsKeyFile || 'private-key.pem',
+    server.tlsKeyContent || '',
+  )
+  formData.tlsCaFileList = filesFromTextContent(
+    server.tlsCaFile || 'ca.pem',
+    server.tlsCaContent || '',
+  )
+  return formData
+}
 
 /**
  * 静态服务管理页面级 Hook
@@ -27,7 +45,7 @@ export function useStaticServerPage(
   // 表单对话框状态（新增/编辑/查看共用）
   const formDialogVisible = ref(false)
   const formDialogMode = ref<'create' | 'edit' | 'view'>('create')
-  const currentEditServer = ref<TunnelStaticServer | null>(null)
+  const currentEditServer = ref<(TunnelStaticServer & Record<string, any>) | null>(null)
 
   // 节点管理对话框状态
   const nodeDialogVisible = ref(false)
@@ -164,20 +182,12 @@ export function useStaticServerPage(
     try {
       // 获取最新数据
       const latestServer = await service.getServerDetail(server.tunnelStaticServerId)
-      if (latestServer) {
-        formDialogMode.value = 'edit'
-        currentEditServer.value = latestServer
-        formDialogVisible.value = true
-      } else {
-        // 降级：使用传入的数据
-        formDialogMode.value = 'edit'
-        currentEditServer.value = server
-        formDialogVisible.value = true
-      }
-    } catch (error) {
-      // 降级：使用传入的数据
       formDialogMode.value = 'edit'
-      currentEditServer.value = server
+      currentEditServer.value = hydrateTlsUploadFields(latestServer || server)
+      formDialogVisible.value = true
+    } catch (error) {
+      formDialogMode.value = 'edit'
+      currentEditServer.value = hydrateTlsUploadFields(server)
       formDialogVisible.value = true
     }
   }
@@ -192,22 +202,13 @@ export function useStaticServerPage(
     }
 
     try {
-      // 获取最新数据
       const latestServer = await service.getServerDetail(server.tunnelStaticServerId)
-      if (latestServer) {
-        formDialogMode.value = 'view'
-        currentEditServer.value = latestServer
-        formDialogVisible.value = true
-      } else {
-        // 降级：使用传入的数据
-        formDialogMode.value = 'view'
-        currentEditServer.value = server
-        formDialogVisible.value = true
-      }
-    } catch (error) {
-      // 降级：使用传入的数据
       formDialogMode.value = 'view'
-      currentEditServer.value = server
+      currentEditServer.value = hydrateTlsUploadFields(latestServer || server)
+      formDialogVisible.value = true
+    } catch (error) {
+      formDialogMode.value = 'view'
+      currentEditServer.value = hydrateTlsUploadFields(server)
       formDialogVisible.value = true
     }
   }
@@ -249,30 +250,57 @@ export function useStaticServerPage(
     }
 
     try {
+      const processedData = { ...formData }
+      const editFallback = formDialogMode.value === 'edit' ? currentEditServer.value : null
+
+      await consumeTextFileField(processedData, 'tlsCertFileList', 'tlsCertContent', 'tlsCertFile', {
+        fallbackPath: editFallback?.tlsCertFile || undefined,
+      })
+      await consumeTextFileField(processedData, 'tlsKeyFileList', 'tlsKeyContent', 'tlsKeyFile', {
+        fallbackPath: editFallback?.tlsKeyFile || undefined,
+      })
+      await consumeTextFileField(processedData, 'tlsCaFileList', 'tlsCaContent', 'tlsCaFile', {
+        fallbackPath: editFallback?.tlsCaFile || undefined,
+      })
+
+      // 编辑未重新上传时保留原 PEM 内容
+      if (processedData.tlsCertContent == null && editFallback?.tlsCertContent != null) {
+        processedData.tlsCertContent = editFallback.tlsCertContent
+      }
+      if (processedData.tlsKeyContent == null && editFallback?.tlsKeyContent != null) {
+        processedData.tlsKeyContent = editFallback.tlsKeyContent
+      }
+      if (processedData.tlsCaContent == null && editFallback?.tlsCaContent != null) {
+        processedData.tlsCaContent = editFallback.tlsCaContent
+      }
+
       const submitData: Partial<TunnelStaticServer> = {
-        tunnelStaticServerId: formData.tunnelStaticServerId,
-        serverName: formData.serverName,
-        serverDescription: formData.serverDescription,
-        listenAddress: formData.listenAddress,
-        listenPort: formData.listenPort,
-        serverType: formData.serverType,
-        maxConnections: formData.maxConnections,
-        connectionTimeout: formData.connectionTimeout,
-        readTimeout: formData.readTimeout,
-        writeTimeout: formData.writeTimeout,
-        tlsEnable: formData.tlsEnable,
-        tlsCertFile: formData.tlsCertFile,
-        tlsKeyFile: formData.tlsKeyFile,
-        tlsCaFile: formData.tlsCaFile,
-        logLevel: formData.logLevel,
-        healthCheckType: formData.healthCheckType,
-        healthCheckUrl: formData.healthCheckUrl,
-        healthCheckInterval: formData.healthCheckInterval,
-        healthCheckTimeout: formData.healthCheckTimeout,
-        healthCheckMaxFailures: formData.healthCheckMaxFailures,
-        loadBalanceType: formData.loadBalanceType,
-        activeFlag: formData.activeFlag,
-        noteText: formData.noteText,
+        tunnelStaticServerId: processedData.tunnelStaticServerId,
+        serverName: processedData.serverName,
+        serverDescription: processedData.serverDescription,
+        listenAddress: processedData.listenAddress,
+        listenPort: processedData.listenPort,
+        serverType: processedData.serverType,
+        maxConnections: processedData.maxConnections,
+        connectionTimeout: processedData.connectionTimeout,
+        readTimeout: processedData.readTimeout,
+        writeTimeout: processedData.writeTimeout,
+        tlsEnable: processedData.tlsEnable,
+        tlsCertFile: processedData.tlsCertFile,
+        tlsKeyFile: processedData.tlsKeyFile,
+        tlsCaFile: processedData.tlsCaFile,
+        tlsCertContent: processedData.tlsCertContent,
+        tlsKeyContent: processedData.tlsKeyContent,
+        tlsCaContent: processedData.tlsCaContent,
+        logLevel: processedData.logLevel,
+        healthCheckType: processedData.healthCheckType,
+        healthCheckUrl: processedData.healthCheckUrl,
+        healthCheckInterval: processedData.healthCheckInterval,
+        healthCheckTimeout: processedData.healthCheckTimeout,
+        healthCheckMaxFailures: processedData.healthCheckMaxFailures,
+        loadBalanceType: processedData.loadBalanceType,
+        activeFlag: processedData.activeFlag,
+        noteText: processedData.noteText,
       }
 
       let success = false

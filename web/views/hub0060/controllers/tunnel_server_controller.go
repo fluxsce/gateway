@@ -8,6 +8,7 @@ import (
 	"gateway/internal/tunnel/types"
 	"gateway/pkg/database"
 	"gateway/pkg/logger"
+	"gateway/pkg/utils/huberrors"
 	"gateway/pkg/utils/random"
 	"gateway/web/middleware/audit"
 	"gateway/web/utils/request"
@@ -366,7 +367,7 @@ func (c *TunnelServerController) StartTunnelServer(ctx *gin.Context) {
 	server, err := c.tunnelServerDAO.StartTunnelServer(ctx.Request.Context(), tunnelServerId)
 	if err != nil {
 		logger.Error("启动隧道服务器失败", "tunnelServerId", tunnelServerId, "error", err)
-		response.ErrorJSON(ctx, "启动失败: "+err.Error(), "START_TUNNEL_SERVER")
+		response.ErrorJSON(ctx, "启动失败: "+huberrors.UserMessage(err), "START_TUNNEL_SERVER")
 		return
 	}
 	audit.SetEvent(ctx, &audit.AuditEvent{
@@ -394,7 +395,7 @@ func (c *TunnelServerController) StopTunnelServer(ctx *gin.Context) {
 	server, err := c.tunnelServerDAO.StopTunnelServer(ctx.Request.Context(), tunnelServerId)
 	if err != nil {
 		logger.Error("停止隧道服务器失败", "tunnelServerId", tunnelServerId, "error", err)
-		response.ErrorJSON(ctx, "停止失败: "+err.Error(), "STOP_TUNNEL_SERVER")
+		response.ErrorJSON(ctx, "停止失败: "+huberrors.UserMessage(err), "STOP_TUNNEL_SERVER")
 		return
 	}
 	audit.SetEvent(ctx, &audit.AuditEvent{
@@ -421,7 +422,7 @@ func (c *TunnelServerController) RestartTunnelServer(ctx *gin.Context) {
 	server, err := c.tunnelServerDAO.RestartTunnelServer(ctx.Request.Context(), tunnelServerId)
 	if err != nil {
 		logger.Error("重启隧道服务器失败", "tunnelServerId", tunnelServerId, "error", err)
-		response.ErrorJSON(ctx, "重启失败: "+err.Error(), "RESTART_TUNNEL_SERVER")
+		response.ErrorJSON(ctx, "重启失败: "+huberrors.UserMessage(err), "RESTART_TUNNEL_SERVER")
 		return
 	}
 	audit.SetEvent(ctx, &audit.AuditEvent{
@@ -449,7 +450,7 @@ func (c *TunnelServerController) ReloadTunnelServerConfig(ctx *gin.Context) {
 	err := c.tunnelServerDAO.ReloadTunnelServerConfig(ctx.Request.Context(), tunnelServerId)
 	if err != nil {
 		logger.Error("重新加载隧道服务器配置失败", "tunnelServerId", tunnelServerId, "error", err)
-		response.ErrorJSON(ctx, "重新加载配置失败: "+err.Error(), "RELOAD_TUNNEL_SERVER_CONFIG")
+		response.ErrorJSON(ctx, "重新加载配置失败: "+huberrors.UserMessage(err), "RELOAD_TUNNEL_SERVER_CONFIG")
 		return
 	}
 	audit.SetEvent(ctx, &audit.AuditEvent{

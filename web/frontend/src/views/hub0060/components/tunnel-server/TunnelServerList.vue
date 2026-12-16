@@ -47,13 +47,7 @@
       v-model:visible="formDialogVisible"
       :module-id="service.model.moduleId"
       :mode="formDialogMode"
-      :title="
-        formDialogMode === 'create'
-          ? '新增隧道服务器'
-          : formDialogMode === 'edit'
-            ? '编辑隧道服务器'
-            : '查看隧道服务器详情'
-      "
+      :title="formDialogTitle"
       :to="`#${htmlId}`"
       :form-fields="service.model.formFields"
       :form-tabs="service.model.formTabs"
@@ -69,9 +63,10 @@
 import { RsDataFormModal } from '@/components/form/rs-data'
 import { RsSearchForm, type RsSearchFormExpose } from '@/components/form/rs-search'
 import { RsGrid, type RsGridExpose } from '@/components/rs-grid'
+import { useModuleI18n } from '@/hooks/useModuleI18n'
 import { RsSplitPane, type RsSplitPaneItem } from '@/ui'
 import { isApiSuccess, parseJsonData } from '@/utils/format'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import * as tunnelServerApi from '../../api'
 import type { TunnelServerStats as TunnelServerStatsType } from '../../types'
 import TunnelServerStats from '../stats/TunnelServerStats.vue'
@@ -115,6 +110,8 @@ const getStatistics = async () => {
   }
 }
 
+const { t } = useModuleI18n('hub0060')
+
 const {
   service,
   formDialogVisible,
@@ -126,6 +123,12 @@ const {
   handleMenuClick,
   handleSearch,
 } = useTunnelServerPage(gridRef, searchFormRef)
+
+const formDialogTitle = computed(() => {
+  if (formDialogMode.value === 'create') return t('dialog.create')
+  if (formDialogMode.value === 'edit') return t('dialog.edit')
+  return t('dialog.view')
+})
 
 const htmlId = 'hub0060'
 

@@ -14,6 +14,10 @@ CREATE TABLE HUB_TUNNEL_SERVER (
   tlsEnable VARCHAR2(1) DEFAULT 'N' NOT NULL,
   tlsCertFile VARCHAR2(255),
   tlsKeyFile VARCHAR2(255),
+  tlsCaFile VARCHAR2(255),
+  tlsCertContent CLOB,
+  tlsKeyContent CLOB,
+  tlsCaContent CLOB,
   heartbeatInterval NUMBER(10) DEFAULT 30 NOT NULL,
   heartbeatTimeout NUMBER(10) DEFAULT 90 NOT NULL,
   logLevel VARCHAR2(10) DEFAULT 'info' NOT NULL,
@@ -50,4 +54,4 @@ CREATE INDEX IDX_TUNNEL_SVR_CTRL ON HUB_TUNNEL_SERVER(controlAddress, controlPor
 CREATE INDEX IDX_TUNNEL_SVR_STATUS ON HUB_TUNNEL_SERVER(serverStatus);
 
 COMMENT ON TABLE HUB_TUNNEL_SERVER IS '隧道服务器配置表，管理控制端口和核心配置';
-
+

@@ -217,8 +217,10 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"gateway/internal/tunnel/security"
 	"gateway/internal/tunnel/types"
 	"gateway/pkg/logger"
 	"gateway/pkg/utils/random"
@@ -248,9 +250,12 @@ type controlConnection struct {
 	proxyMutex    sync.RWMutex
 
 	// 控制状态
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	// generation 标识当前控制连接世代；重连时递增，旧 receive/process loop 必须退出。
+	generation atomic.Uint64
+	cancelMu   sync.Mutex // 保护 ctx/cancel 的读写替换
+	ctx        context.Context
+	cancel     context.CancelFunc
+	wg         sync.WaitGroup
 }
 
 // proxyInstance 代理实例
@@ -290,6 +295,61 @@ func NewControlConnection(client *tunnelClient) ControlConnection {
 	}
 }
 
+// setLifecycle 替换当前连接世代的 ctx/cancel。
+func (cc *controlConnection) setLifecycle(ctx context.Context, cancel context.CancelFunc) {
+	cc.cancelMu.Lock()
+	defer cc.cancelMu.Unlock()
+	cc.ctx = ctx
+	cc.cancel = cancel
+}
+
+// invokeCancel 取消当前世代；可并发调用。
+func (cc *controlConnection) invokeCancel() {
+	cc.cancelMu.Lock()
+	cancel := cc.cancel
+	cc.cancelMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// stopConnectionLoops 取消当前世代并等待 receive/process loop 退出。
+// 重连前必须调用，避免旧 messageProcessLoop 残留（线上曾因此堆积数万协程）。
+func (cc *controlConnection) stopConnectionLoops(timeout time.Duration) {
+	cc.invokeCancel()
+
+	done := make(chan struct{})
+	go func() {
+		cc.wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(timeout):
+		logger.Warn("stopConnectionLoops timeout waiting for goroutines", map[string]interface{}{
+			"timeout":    timeout.String(),
+			"generation": cc.generation.Load(),
+		})
+	}
+}
+
+// beginGeneration 结束旧世代并开启新世代，返回世代号与专属 ctx。
+func (cc *controlConnection) beginGeneration() (uint64, context.Context) {
+	cc.stopConnectionLoops(5 * time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
+	cc.setLifecycle(ctx, cancel)
+	gen := cc.generation.Add(1)
+	return gen, ctx
+}
+
+// startControlLoops 启动当前世代的接收与处理协程。
+func (cc *controlConnection) startControlLoops(gen uint64, loopCtx context.Context) {
+	cc.wg.Add(2)
+	go cc.receiveLoop(gen, loopCtx)
+	go cc.messageProcessLoop(gen, loopCtx)
+}
+
 // Connect 连接到服务器控制端口
 func (cc *controlConnection) Connect(ctx context.Context, serverAddress string, serverPort int) error {
 	// 先检查是否已连接
@@ -300,41 +360,40 @@ func (cc *controlConnection) Connect(ctx context.Context, serverAddress string, 
 	}
 	cc.connMutex.Unlock()
 
-	// 关键修复：重新创建 context，避免使用已取消的 context
-	// 如果之前的连接尝试失败并调用了 cleanupConnection()，cc.ctx 会被取消
-	// 重新连接时需要创建新的 context
-	cc.ctx, cc.cancel = context.WithCancel(context.Background())
+	// 开启新世代前先停掉旧 loop，防止重连泄漏
+	gen, loopCtx := cc.beginGeneration()
 
-	// 建立TCP连接（不持有锁）
+	// 建立控制连接（TlsEnable=Y 时走 TLS）
 	addr := net.JoinHostPort(serverAddress, fmt.Sprintf("%d", serverPort))
-	conn, err := net.DialTimeout("tcp", addr, 30*time.Second)
+	tlsEnable := security.IsYN(cc.client.config.TlsEnable)
+	conn, err := security.DialTCPOrTLSWithCAPEM(
+		addr,
+		30*time.Second,
+		tlsEnable,
+		serverAddress,
+		security.Deref(cc.client.config.TlsCaContent),
+		security.Deref(cc.client.config.TlsCaFile),
+	)
 	if err != nil {
-		return fmt.Errorf("failed to connect to %s: %w", addr, err)
+		cc.invokeCancel()
+		return fmt.Errorf("failed to connect to %s (tls=%v): %w", addr, tlsEnable, err)
 	}
 
-	// 关键修复：设置TCP KeepAlive，防止长时间无数据时连接被中间设备关闭
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
-		tcpConn.SetKeepAlive(true)
-		tcpConn.SetKeepAlivePeriod(30 * time.Second)
-		tcpConn.SetNoDelay(true) // 禁用Nagle算法，降低延迟
+		_ = tcpConn.SetKeepAlive(true)
+		_ = tcpConn.SetKeepAlivePeriod(30 * time.Second)
+		_ = tcpConn.SetNoDelay(true)
 	}
 
 	// 设置连接和状态（持有锁的时间最短）
 	cc.connMutex.Lock()
 	cc.conn = conn
-	// 关键修复：创建 bufio.Writer 确保消息发送的原子性
-	// 这样可以避免TCP粘包/拆包问题，确保长度和数据作为一个整体发送
+	// 创建 bufio.Writer 确保消息发送的原子性
 	cc.writer = bufio.NewWriter(conn)
 	cc.connMutex.Unlock()
 
-	// 启动消息接收协程（不持有锁）
-	cc.wg.Add(1)
-	go cc.receiveLoop()
-
-	// 关键修复：在发送认证消息之前启动消息处理循环
-	// 这样才能处理认证响应消息，避免等待超时
-	cc.wg.Add(1)
-	go cc.messageProcessLoop()
+	// 启动当前世代的接收/处理协程（捕获 loopCtx，避免重连时读到新 ctx）
+	cc.startControlLoops(gen, loopCtx)
 
 	// 等待一小段时间确保协程启动
 	time.Sleep(10 * time.Millisecond)
@@ -386,6 +445,8 @@ func (cc *controlConnection) Connect(ctx context.Context, serverAddress string, 
 	logger.Info("Control connection established", map[string]interface{}{
 		"serverAddress": serverAddress,
 		"serverPort":    serverPort,
+		"tls":           tlsEnable,
+		"generation":    gen,
 		"localAddress":  conn.LocalAddr().String(),
 		"remoteAddress": conn.RemoteAddr().String(),
 	})
@@ -394,19 +455,22 @@ func (cc *controlConnection) Connect(ctx context.Context, serverAddress string, 
 }
 
 // Disconnect 断开连接
+// 即使底层 conn 已为空，也会取消当前世代并等待 loop 退出，避免半清理状态残留协程。
 func (cc *controlConnection) Disconnect(ctx context.Context) error {
-	// 检查连接状态（短时间持有锁）
 	cc.connMutex.Lock()
-	if cc.conn == nil {
-		cc.connMutex.Unlock()
-		return nil
+	if cc.writer != nil {
+		cc.writerMutex.Lock()
+		cc.writer = nil
+		cc.writerMutex.Unlock()
 	}
-
-	// 调用 disconnect 清理连接（仍持有锁）
-	cc.disconnect()
+	if cc.conn != nil {
+		_ = cc.conn.Close()
+		cc.conn = nil
+	}
 	cc.connMutex.Unlock()
 
-	// 在不持有锁的情况下等待协程退出
+	cc.invokeCancel()
+
 	done := make(chan struct{})
 	go func() {
 		cc.wg.Wait()
@@ -536,63 +600,73 @@ func (cc *controlConnection) IsConnected() bool {
 }
 
 // receiveLoop 接收消息循环
-func (cc *controlConnection) receiveLoop() {
+// gen/loopCtx 在启动时捕获，避免 Connect 重连替换 cc.ctx 后旧协程挂到新世代上。
+func (cc *controlConnection) receiveLoop(gen uint64, loopCtx context.Context) {
 	defer cc.wg.Done()
+	// 任意退出路径都取消本世代，确保 messageProcessLoop 一并退出（含 EOF）
+	defer func() {
+		if cc.generation.Load() == gen {
+			cc.invokeCancel()
+		}
+	}()
 
 	for {
+		if cc.generation.Load() != gen {
+			return
+		}
 		select {
-		case <-cc.ctx.Done():
+		case <-loopCtx.Done():
 			return
 		default:
 			msg, err := cc.receiveMessageDirect()
 			if err != nil {
-				if cc.ctx.Err() != nil {
+				if loopCtx.Err() != nil {
 					return // 正常关闭
 				}
 
-				// 关键修复：EOF 是正常的连接关闭，不应该记录为错误
-				// 当服务器关闭连接时，读取会返回 EOF，这是正常的行为
-				// 不应该触发连接错误处理，应该正常退出
+				// EOF 是正常的连接关闭，取消本世代后退出（由 defer invokeCancel）
 				if err == io.EOF {
-					logger.Info("Control connection closed by server (EOF)", nil)
-					return // 正常关闭，不记录错误
+					logger.Info("Control connection closed by server (EOF)", map[string]interface{}{
+						"generation": gen,
+					})
+					return
 				}
 
-				// 关键修复：区分连接错误和消息解析错误
-				// 消息解析错误（JSON格式错误、消息边界错位）不应该触发重连
-				// 因为连接本身可能还是正常的，只是单条消息有问题
-				// 应该继续尝试接收下一条消息
+				// 消息解析错误不触发重连，继续尝试下一条
 				if cc.isMessageParseError(err) {
 					logger.Warn("Message parse error, skipping this message and continuing", map[string]interface{}{
-						"error": err.Error(),
+						"error":      err.Error(),
+						"generation": gen,
 					})
-					// 继续循环，尝试接收下一条消息
 					continue
 				}
 
-				// 真正的连接错误（网络错误、读取超时、连接重置等）
 				logger.Error("Failed to receive message", map[string]interface{}{
-					"error": err.Error(),
+					"error":      err.Error(),
+					"generation": gen,
 				})
 
-				// 接收失败，可能连接有问题
 				cc.handleConnectionError(err)
 				return
 			}
 
-			// 将消息放入接收通道
 			select {
 			case cc.receiveChan <- msg:
-			case <-cc.ctx.Done():
+			case <-loopCtx.Done():
 				return
 			default:
-				// 通道满了，丢弃旧消息
-				logger.Warn("receiveChan full, discarding old message", nil)
+				logger.Warn("receiveChan full, discarding old message", map[string]interface{}{
+					"generation": gen,
+				})
 				select {
 				case <-cc.receiveChan:
 				default:
 				}
-				cc.receiveChan <- msg
+				select {
+				case cc.receiveChan <- msg:
+				case <-loopCtx.Done():
+					return
+				}
 			}
 		}
 	}
@@ -853,95 +927,56 @@ func (cc *controlConnection) receiveMessageDirect() (*types.ControlMessage, erro
 	return &message, nil
 }
 
-// disconnect 内部断开连接方法（调用者必须持有 connMutex 锁）
-func (cc *controlConnection) disconnect() {
-	// 关键修复：清理 writer
-	if cc.writer != nil {
-		cc.writerMutex.Lock()
-		cc.writer = nil
-		cc.writerMutex.Unlock()
-	}
-
-	if cc.conn != nil {
-		cc.conn.Close()
-		cc.conn = nil
-	}
-
-	cc.cancel()
-}
-
 // cleanupConnection 清理连接（不持有锁，用于错误恢复）
 func (cc *controlConnection) cleanupConnection() {
-	// 先取消上下文，停止所有协程
-	cc.cancel()
+	cc.stopConnectionLoops(5 * time.Second)
 
-	// 等待协程退出
-	done := make(chan struct{})
-	go func() {
-		cc.wg.Wait()
-		close(done)
-	}()
-
-	// 等待最多5秒
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		logger.Warn("Cleanup connection timeout waiting for goroutines", nil)
-	}
-
-	// 最后清理连接状态
 	cc.connMutex.Lock()
-	// 关键修复：清理 writer，避免资源泄露
 	if cc.writer != nil {
 		cc.writerMutex.Lock()
 		cc.writer = nil
 		cc.writerMutex.Unlock()
 	}
 	if cc.conn != nil {
-		cc.conn.Close()
+		_ = cc.conn.Close()
 		cc.conn = nil
 	}
 	cc.connMutex.Unlock()
 }
 
 // handleConnectionError 处理连接错误
+// 必须取消当前世代，否则 messageProcessLoop 会永久阻塞在 receiveChan/select 上。
 func (cc *controlConnection) handleConnectionError(err error) {
 	logger.Error("Connection error occurred", map[string]interface{}{
-		"error": err.Error(),
+		"error":      err.Error(),
+		"generation": cc.generation.Load(),
 	})
 
-	// 清理连接资源（短时间持有锁）
 	cc.connMutex.Lock()
 	wasConnected := cc.conn != nil
 
-	// 关键修复：清理 writer，避免资源泄露
 	if cc.writer != nil {
 		cc.writerMutex.Lock()
 		cc.writer = nil
 		cc.writerMutex.Unlock()
 	}
 
-	// 关闭底层连接，避免资源泄漏
 	if cc.conn != nil {
-		cc.conn.Close()
+		_ = cc.conn.Close()
 		cc.conn = nil
 	}
 	cc.connMutex.Unlock()
 
-	// 关键修复：连接错误时立即触发重连，而不是等待心跳检测
-	// 这样可以减少重连延迟，提高连接恢复速度
+	// 先停本世代 loop，再触发统一重连入口
+	cc.invokeCancel()
+
 	if wasConnected {
 		logger.Info("Connection closed, triggering immediate reconnect", map[string]interface{}{
-			"error": err.Error(),
+			"error":      err.Error(),
+			"generation": cc.generation.Load(),
 		})
-		// 通过心跳管理器触发重连（异步，避免阻塞）
-		if cc.client.heartbeatManager != nil {
-			go func() {
-				// 使用心跳管理器的 triggerReconnect 方法
-				if hm, ok := cc.client.heartbeatManager.(*heartbeatManager); ok {
-					hm.triggerReconnect("connection_error")
-				}
-			}()
+		if cc.client.reconnectManager != nil {
+			cc.client.reconnectManager.Trigger("connection_error")
 		}
 	}
 }
@@ -972,38 +1007,31 @@ func (cc *controlConnection) isMessageParseError(err error) bool {
 
 // Close 关闭控制连接
 func (cc *controlConnection) Close() error {
-	// 先取消上下文（不持有锁）
-	cc.cancel()
-
-	// 等待协程退出（不持有锁）
-	cc.wg.Wait()
-
-	// 最后清理连接状态（短时间持有锁）
-	cc.connMutex.Lock()
-	if cc.conn != nil {
-		cc.conn.Close()
-		cc.conn = nil
-	}
-	cc.connMutex.Unlock()
-
+	cc.cleanupConnection()
 	return nil
 }
 
 // messageProcessLoop 消息处理循环
-// 从接收通道读取消息并分发处理
-func (cc *controlConnection) messageProcessLoop() {
+// 从接收通道读取消息并分发处理；必须绑定启动时的 gen/loopCtx。
+func (cc *controlConnection) messageProcessLoop(gen uint64, loopCtx context.Context) {
 	defer cc.wg.Done()
 
 	for {
+		if cc.generation.Load() != gen {
+			return
+		}
 		select {
-		case <-cc.ctx.Done():
+		case <-loopCtx.Done():
 			return
 		case msg := <-cc.receiveChan:
-			// 处理消息
+			if cc.generation.Load() != gen {
+				return
+			}
 			if err := cc.handleMessage(msg); err != nil {
 				logger.Error("Failed to handle message", map[string]interface{}{
 					"messageType": msg.Type,
 					"error":       err.Error(),
+					"generation":  gen,
 				})
 			}
 		}
@@ -1250,20 +1278,25 @@ func (cc *controlConnection) createNewServerConnection(ctx context.Context, serv
 		}
 
 		attemptStartTime := time.Now()
+		tlsEnable := security.IsYN(cc.client.config.TlsEnable)
 		var err error
-		conn, err = dialer.DialContext(ctx, "tcp", serverAddr)
+		conn, err = security.DialContextTCPOrTLSWithCAPEM(
+			ctx,
+			dialer,
+			serverAddr,
+			tlsEnable,
+			cc.client.config.ServerAddress,
+			security.Deref(cc.client.config.TlsCaContent),
+			security.Deref(cc.client.config.TlsCaFile),
+		)
 		attemptDuration := time.Since(attemptStartTime)
 
 		if err == nil {
-			// 连接成功
-
-			// 设置 TCP 选项
 			if tcpConn, ok := conn.(*net.TCPConn); ok {
-				tcpConn.SetKeepAlive(true)
-				tcpConn.SetKeepAlivePeriod(30 * time.Second)
-				tcpConn.SetNoDelay(true)
+				_ = tcpConn.SetKeepAlive(true)
+				_ = tcpConn.SetKeepAlivePeriod(30 * time.Second)
+				_ = tcpConn.SetNoDelay(true)
 			}
-
 			return conn, nil
 		}
 

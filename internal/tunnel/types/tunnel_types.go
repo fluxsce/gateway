@@ -23,8 +23,12 @@ type TunnelServer struct {
 	TokenAuth         string     `json:"tokenAuth" form:"tokenAuth" query:"tokenAuth" db:"tokenAuth"` // Y/N
 	AuthToken         string     `json:"authToken" form:"authToken" query:"authToken" db:"authToken"`
 	TlsEnable         string     `json:"tlsEnable" form:"tlsEnable" query:"tlsEnable" db:"tlsEnable"` // Y/N
-	TlsCertFile       *string    `json:"tlsCertFile" form:"tlsCertFile" query:"tlsCertFile" db:"tlsCertFile"`
-	TlsKeyFile        *string    `json:"tlsKeyFile" form:"tlsKeyFile" query:"tlsKeyFile" db:"tlsKeyFile"`
+	TlsCertFile       *string    `json:"tlsCertFile" form:"tlsCertFile" query:"tlsCertFile" db:"tlsCertFile"`             // 上传文件名（展示）
+	TlsKeyFile        *string    `json:"tlsKeyFile" form:"tlsKeyFile" query:"tlsKeyFile" db:"tlsKeyFile"`                   // 上传文件名（展示）
+	TlsCaFile         *string    `json:"tlsCaFile" form:"tlsCaFile" query:"tlsCaFile" db:"tlsCaFile"`                         // 上传 CA 文件名（展示）
+	TlsCertContent    *string    `json:"tlsCertContent" form:"tlsCertContent" query:"tlsCertContent" db:"tlsCertContent"` // PEM 证书内容（前端上传）
+	TlsKeyContent     *string    `json:"tlsKeyContent" form:"tlsKeyContent" query:"tlsKeyContent" db:"tlsKeyContent"`       // PEM 私钥内容（前端上传）
+	TlsCaContent      *string    `json:"tlsCaContent" form:"tlsCaContent" query:"tlsCaContent" db:"tlsCaContent"`             // PEM CA 内容（可选）
 	HeartbeatInterval int        `json:"heartbeatInterval" form:"heartbeatInterval" query:"heartbeatInterval" db:"heartbeatInterval"`
 	HeartbeatTimeout  int        `json:"heartbeatTimeout" form:"heartbeatTimeout" query:"heartbeatTimeout" db:"heartbeatTimeout"`
 	LogLevel          string     `json:"logLevel" form:"logLevel" query:"logLevel" db:"logLevel"`
@@ -63,6 +67,8 @@ type TunnelClient struct {
 	ServerPort         int        `json:"serverPort" form:"serverPort" query:"serverPort" db:"serverPort"`
 	AuthToken          string     `json:"authToken" form:"authToken" query:"authToken" db:"authToken"`
 	TlsEnable          string     `json:"tlsEnable" form:"tlsEnable" query:"tlsEnable" db:"tlsEnable"`                 // Y/N
+	TlsCaFile          *string    `json:"tlsCaFile" form:"tlsCaFile" query:"tlsCaFile" db:"tlsCaFile"`                 // 上传 CA 文件名（展示）
+	TlsCaContent       *string    `json:"tlsCaContent" form:"tlsCaContent" query:"tlsCaContent" db:"tlsCaContent"`     // PEM CA 内容（前端上传）
 	AutoReconnect      string     `json:"autoReconnect" form:"autoReconnect" query:"autoReconnect" db:"autoReconnect"` // Y/N
 	MaxRetries         int        `json:"maxRetries" form:"maxRetries" query:"maxRetries" db:"maxRetries"`
 	RetryInterval      int        `json:"retryInterval" form:"retryInterval" query:"retryInterval" db:"retryInterval"`
@@ -92,9 +98,9 @@ type TunnelClient struct {
 	// 每个客户端维护自己注册的服务列表
 	Services map[string]*TunnelService `json:"services" form:"-" query:"-" db:"-"` // serviceID -> TunnelService
 
-	// 连接状态字段（运行时维护）
-	Authenticated    bool      `json:"-" form:"-" query:"-" db:"-"` // 是否已认证
-	LastActivityTime time.Time `json:"-" form:"-" query:"-" db:"-"` // 最后活动时间
+	// 连接状态字段（运行时维护，需对管理端列表可见）
+	Authenticated    bool      `json:"authenticated" form:"-" query:"-" db:"-"`       // 是否已认证
+	LastActivityTime time.Time `json:"lastActivityTime" form:"-" query:"-" db:"-"` // 最后活动时间
 }
 
 // TunnelService 隧道服务配置 (动态注册的服务)
@@ -161,9 +167,12 @@ type TunnelStaticServer struct {
 	ReadTimeout            int                 `json:"readTimeout" form:"readTimeout" query:"readTimeout" db:"readTimeout"`                                             // 读取超时时间(秒)
 	WriteTimeout           int                 `json:"writeTimeout" form:"writeTimeout" query:"writeTimeout" db:"writeTimeout"`                                         // 写入超时时间(秒)
 	TlsEnable              string              `json:"tlsEnable" form:"tlsEnable" query:"tlsEnable" db:"tlsEnable"`                                                     // 启用TLS(N禁用,Y启用)
-	TlsCertFile            *string             `json:"tlsCertFile" form:"tlsCertFile" query:"tlsCertFile" db:"tlsCertFile"`                                             // TLS证书文件路径
-	TlsKeyFile             *string             `json:"tlsKeyFile" form:"tlsKeyFile" query:"tlsKeyFile" db:"tlsKeyFile"`                                                 // TLS私钥文件路径
-	TlsCaFile              *string             `json:"tlsCaFile" form:"tlsCaFile" query:"tlsCaFile" db:"tlsCaFile"`                                                     // TLS CA证书文件路径
+	TlsCertFile            *string             `json:"tlsCertFile" form:"tlsCertFile" query:"tlsCertFile" db:"tlsCertFile"`                                             // 上传证书文件名
+	TlsKeyFile             *string             `json:"tlsKeyFile" form:"tlsKeyFile" query:"tlsKeyFile" db:"tlsKeyFile"`                                                 // 上传私钥文件名
+	TlsCaFile              *string             `json:"tlsCaFile" form:"tlsCaFile" query:"tlsCaFile" db:"tlsCaFile"`                                                     // 上传 CA 文件名
+	TlsCertContent         *string             `json:"tlsCertContent" form:"tlsCertContent" query:"tlsCertContent" db:"tlsCertContent"`                                 // PEM 证书内容
+	TlsKeyContent          *string             `json:"tlsKeyContent" form:"tlsKeyContent" query:"tlsKeyContent" db:"tlsKeyContent"`                                     // PEM 私钥内容
+	TlsCaContent           *string             `json:"tlsCaContent" form:"tlsCaContent" query:"tlsCaContent" db:"tlsCaContent"`                                         // PEM CA 内容
 	LogLevel               string              `json:"logLevel" form:"logLevel" query:"logLevel" db:"logLevel"`                                                         // 日志级别(debug,info,warn,error)
 	LogFile                *string             `json:"logFile" form:"logFile" query:"logFile" db:"logFile"`                                                             // 日志文件路径
 	ServerStatus           string              `json:"serverStatus" form:"serverStatus" query:"serverStatus" db:"serverStatus"`                                         // 服务器状态(running,stopped,error)

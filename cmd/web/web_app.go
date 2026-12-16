@@ -232,6 +232,8 @@ func StartWebApp(db database.Database) error {
 	go func() {
 		if err := app.Start(); err != nil {
 			logger.Error("Web服务器运行出错", err)
+			// 同步打到控制台，避免仅写日志文件时 pnpm/go run 只看到 exit status 1
+			fmt.Fprintf(os.Stderr, "Web服务器启动失败: %v\n提示: 控制台端口可能已被占用，请结束旧的 gateway/go run 进程后重试\n", err)
 			os.Exit(1)
 		}
 	}()

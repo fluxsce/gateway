@@ -151,39 +151,43 @@ func (m *TunnelClientManager) loadAllClientsFromDB(ctx context.Context) error {
 //   - 客户端使用管理器的独立 context m.ctx 运行
 //   - 确保客户端不会因为 HTTP 请求超时而被终止
 func (m *TunnelClientManager) Start(ctx context.Context, clientID string) error {
+	// 每次启动都读库，避免缓存里仍是上次失败/旧地址（如 7500→7000 不生效）
+	config, err := m.clientRepository.GetByID(ctx, clientID)
+	if err != nil {
+		return fmt.Errorf("failed to load tunnel client config: %w", err)
+	}
+	if config == nil {
+		return fmt.Errorf("tunnel client not found in database: %s", clientID)
+	}
+
 	m.mutex.Lock()
-	defer m.mutex.Unlock()
-
 	client, exists := m.clients[clientID]
-	if !exists {
-		// 客户端实例不存在，从数据库重新加载
-		logger.Info("Tunnel client not found in cache, loading from database", map[string]interface{}{
-			"clientID": clientID,
+	if exists {
+		if client.IsRunning() {
+			m.mutex.Unlock()
+			return fmt.Errorf("client is already running")
+		}
+		client.ApplyConnectionConfig(config)
+		logger.Info("Tunnel client config refreshed from database before start", map[string]interface{}{
+			"clientID":      clientID,
+			"serverAddress": config.ServerAddress,
+			"serverPort":    config.ServerPort,
 		})
-
-		// 使用传入的 ctx 进行数据库查询，短期操作
-		config, err := m.clientRepository.GetByID(ctx, clientID)
-		if err != nil {
-			return fmt.Errorf("failed to load tunnel client config: %w", err)
-		}
-		if config == nil {
-			return fmt.Errorf("tunnel client not found in database: %s", clientID)
-		}
-
-		// 创建客户端实例
+	} else {
 		client = NewTunnelClient(config, m.clientRepository, m.serviceRepository).(*tunnelClient)
 		m.clients[clientID] = client
-
 		logger.Info("Tunnel client loaded from database", map[string]interface{}{
 			"clientID":      clientID,
 			"clientName":    config.ClientName,
 			"serverAddress": config.ServerAddress,
+			"serverPort":    config.ServerPort,
 		})
 	}
+	runCtx := m.ctx
+	m.mutex.Unlock()
 
-	// 使用管理器的独立 context 启动客户端，长期运行
-	// 确保客户端不会因为 HTTP 请求超时而被终止
-	if err := client.Start(m.ctx); err != nil {
+	// 网络拨号/认证可能长达数十秒，不可持有管理器锁
+	if err := client.Start(runCtx); err != nil {
 		return fmt.Errorf("failed to start tunnel client %s: %w", clientID, err)
 	}
 
@@ -191,9 +195,29 @@ func (m *TunnelClientManager) Start(ctx context.Context, clientID string) error 
 		"clientID":      clientID,
 		"clientName":    client.config.ClientName,
 		"serverAddress": client.config.ServerAddress,
+		"serverPort":    client.config.ServerPort,
 	})
 
 	return nil
+}
+
+// ApplyConnectionConfig 将库中最新连接配置应用到缓存中的客户端（含自动重连中的实例）。
+func (m *TunnelClientManager) ApplyConnectionConfig(clientID string, config *types.TunnelClient) {
+	if config == nil {
+		return
+	}
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	client, exists := m.clients[clientID]
+	if !exists || client == nil {
+		return
+	}
+	client.ApplyConnectionConfig(config)
+	logger.Info("Tunnel client connection config applied", map[string]interface{}{
+		"clientID":      clientID,
+		"serverAddress": config.ServerAddress,
+		"serverPort":    config.ServerPort,
+	})
 }
 
 // StartAll 启动所有隧道客户端
@@ -210,25 +234,29 @@ func (m *TunnelClientManager) Start(ctx context.Context, clientID string) error 
 //   - 确保客户端不会因为调用方的 context 取消而被终止
 func (m *TunnelClientManager) StartAll(ctx context.Context) error {
 	m.mutex.Lock()
-	defer m.mutex.Unlock()
+	clientIDs := make([]string, 0, len(m.clients))
+	for id := range m.clients {
+		clientIDs = append(clientIDs, id)
+	}
+	count := len(clientIDs)
+	m.mutex.Unlock()
 
 	logger.Info("Starting all tunnel clients", map[string]interface{}{
-		"count": len(m.clients),
+		"count": count,
 	})
 
-	// 使用管理器的独立 context 启动所有客户端
-	for clientID, client := range m.clients {
-		if err := client.Start(m.ctx); err != nil {
+	for _, clientID := range clientIDs {
+		// 与手动 Start 一致：每次启动前读库刷新 Token/地址
+		if err := m.Start(ctx, clientID); err != nil {
 			logger.Error("Failed to start tunnel client", map[string]interface{}{
 				"clientID": clientID,
 				"error":    err.Error(),
 			})
-			// 继续启动其他客户端，不中断
 		}
 	}
 
 	logger.Info("All tunnel clients started", map[string]interface{}{
-		"count": len(m.clients),
+		"count": count,
 	})
 
 	return nil
@@ -250,20 +278,21 @@ func (m *TunnelClientManager) StartAll(ctx context.Context) error {
 //   - 停止后会从缓存中移除，下次启动时会从数据库重新加载
 func (m *TunnelClientManager) Stop(ctx context.Context, clientID string) error {
 	m.mutex.Lock()
-	defer m.mutex.Unlock()
-
 	client, exists := m.clients[clientID]
 	if !exists {
+		m.mutex.Unlock()
 		return fmt.Errorf("tunnel client not found: %s", clientID)
 	}
+	m.mutex.Unlock()
 
-	// 使用传入的 ctx 进行停止操作，包括数据库更新
+	// 停止含等待协程退出，不可持有管理器锁
 	if err := client.Stop(ctx); err != nil {
 		return fmt.Errorf("failed to stop tunnel client %s: %w", clientID, err)
 	}
 
-	// 从缓存中移除已停止的客户端
+	m.mutex.Lock()
 	delete(m.clients, clientID)
+	m.mutex.Unlock()
 
 	logger.Info("Tunnel client stopped and removed from cache", map[string]interface{}{
 		"clientID": clientID,

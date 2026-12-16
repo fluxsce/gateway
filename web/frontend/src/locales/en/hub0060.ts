@@ -14,47 +14,116 @@ export default {
     errorServers: 'Error Status',
     totalClients: 'Total Clients',
     totalConnections: 'Total Connections',
+    clientStats: 'Client Stats',
+    connectionStats: 'Connection Stats',
     clientUsage: 'Usage Rate',
     connectionLoad: 'Load',
+    usagePercent: '{percent}% usage',
+    loadPercent: '{percent}% load',
     healthyServers: 'Healthy Servers',
     stoppedServersStat: 'Stopped Servers',
     abnormalServers: 'Abnormal Servers',
-    healthOverview: 'Health Overview'
+    healthOverview: 'Health Overview',
+  },
+
+  // Tabs
+  tabs: {
+    servers: 'Tunnel Servers',
+    clients: 'Registered Clients',
+    services: 'Registered Services',
   },
 
   // Table column headers
   table: {
     serverName: 'Server Name',
     controlAddress: 'Control Address',
+    dashboardPort: 'Dashboard Port',
+    httpPort: 'HTTP Port',
+    httpsPort: 'HTTPS Port',
     status: 'Status',
-    maxClients: 'Client Limit',
+    maxClients: 'Max Clients',
+    tokenAuth: 'Token Auth',
     auth: 'Authentication',
     tls: 'TLS',
-    heartbeat: 'Heartbeat Config',
+    heartbeatInterval: 'Heartbeat Interval',
+    heartbeatTimeout: 'Heartbeat Timeout',
+    heartbeat: 'Heartbeat',
     startTime: 'Start Time',
-    createTime: 'Create Time',
+    createTime: 'Created At',
+    createBy: 'Created By',
+    activeFlag: 'Active',
     actions: 'Actions',
     running: 'Running',
     stopped: 'Stopped',
     error: 'Error',
     enabled: 'Enabled',
-    disabled: 'Disabled'
+    disabled: 'Disabled',
+    active: 'Active',
+    inactive: 'Inactive',
+    serverId: 'Server ID',
+    clientId: 'Client ID',
+    clientName: 'Client Name',
+    serverAddress: 'Server Address',
+    clientIp: 'Client IP',
+    clientMac: 'Client MAC',
+    clientVersion: 'Client Version',
+    operatingSystem: 'OS',
+    connectionStatus: 'Connection',
+    serviceCount: 'Services',
+    authenticated: 'Auth Status',
+    lastHeartbeat: 'Last Heartbeat',
+    serviceId: 'Service ID',
+    serviceName: 'Service Name',
+    serviceType: 'Service Type',
+    localAddress: 'Client Target',
+    remotePort: 'Server Port',
+    localAddressTip: 'Service address on the tunnel client to forward to',
+    remotePortTip: 'Port the tunnel server listens on for external access',
+    serviceStatus: 'Service Status',
+    connectionCount: 'Connections',
+    totalConnections: 'Total Connections',
+    registeredTime: 'Registered At',
+    lastActiveTime: 'Last Active',
+  },
+
+  registClient: {
+    connected: 'Connected',
+    disconnected: 'Disconnected',
+    connecting: 'Connecting',
+    error: 'Error',
+    authenticated: 'Authenticated',
+    unauthenticated: 'Unauthenticated',
+  },
+
+  registService: {
+    active: 'Active',
+    inactive: 'Inactive',
+    error: 'Error',
   },
 
   // Search and filter
   search: {
-    serverName: 'Search server name',
+    serverName: 'Server Name',
+    serverNamePlaceholder: 'Enter server name',
     serverStatus: 'Server Status',
+    serverStatusPlaceholder: 'Select status',
     controlAddress: 'Control Address',
+    controlAddressPlaceholder: 'Enter control address',
     controlPort: 'Control Port',
+    activeFlag: 'Active Status',
+    activeFlagPlaceholder: 'Select status',
+    all: 'All',
     search: 'Search',
-    reset: 'Reset'
+    reset: 'Reset',
   },
 
   // Button actions
   actions: {
     refresh: 'Refresh',
     create: 'Add Server',
+    createTooltip: 'Add a tunnel server',
+    editTooltip: 'Edit selected server',
+    deleteTooltip: 'Delete selected server',
     batchDelete: 'Batch Delete',
     start: 'Start',
     stop: 'Stop',
@@ -62,22 +131,26 @@ export default {
     test: 'Test',
     edit: 'Edit',
     delete: 'Delete',
+    viewDetail: 'View Details',
     startServer: 'Start Server',
     stopServer: 'Stop Server',
     restartServer: 'Restart Server',
     testConnection: 'Test Connection',
     editServer: 'Edit Server',
-    deleteServer: 'Delete Server'
+    deleteServer: 'Delete Server',
   },
 
   // Dialog
   dialog: {
-    create: 'Create Tunnel Server',
+    create: 'Add Tunnel Server',
     edit: 'Edit Tunnel Server',
-    basicConfig: 'Basic Configuration',
-    networkConfig: 'Network Configuration',
-    authConfig: 'Authentication Configuration',
-    advancedConfig: 'Advanced Configuration',
+    view: 'Tunnel Server Details',
+    basicConfig: 'Basic',
+    networkConfig: 'Network',
+    securityConfig: 'Security',
+    authConfig: 'Authentication',
+    advancedConfig: 'Advanced',
+    otherInfo: 'Other',
     
     // Form fields
     form: {
@@ -106,10 +179,12 @@ export default {
       authTokenPlaceholder: 'Please enter or generate auth token',
       generateToken: 'Generate Token',
       enableTls: 'Enable TLS',
-      tlsCertFile: 'TLS Certificate File',
-      tlsCertFilePlaceholder: 'Please enter TLS certificate file path',
-      tlsKeyFile: 'TLS Private Key File',
-      tlsKeyFilePlaceholder: 'Please enter TLS private key file path',
+      tlsCertFile: 'TLS Certificate',
+      tlsCertFilePlaceholder: 'Upload TLS certificate (PEM)',
+      tlsKeyFile: 'TLS Private Key',
+      tlsKeyFilePlaceholder: 'Upload TLS private key (PEM)',
+      tlsCaFile: 'TLS CA (optional)',
+      tlsCaFilePlaceholder: 'Upload TLS CA (PEM, optional)',
       heartbeatInterval: 'Heartbeat Interval (seconds)',
       heartbeatIntervalPlaceholder: 'Heartbeat interval time',
       heartbeatTimeout: 'Heartbeat Timeout (seconds)',
@@ -175,8 +250,8 @@ export default {
     heartbeatTimeoutRequired: 'Please enter heartbeat timeout',
     heartbeatTimeoutRange: 'Heartbeat timeout should be between 30-600 seconds',
     authTokenRequired: 'Authentication token is required when token auth is enabled',
-    tlsCertFileRequired: 'Certificate file path is required when TLS is enabled',
-    tlsKeyFileRequired: 'Private key file path is required when TLS is enabled'
+    tlsCertFileRequired: 'Certificate upload is required when TLS is enabled',
+    tlsKeyFileRequired: 'Private key upload is required when TLS is enabled'
   },
 
   // Status options
@@ -190,12 +265,17 @@ export default {
     status: {
       running: 'Running',
       stopped: 'Stopped',
-      error: 'Error'
+      error: 'Error',
+      unknown: 'Unknown',
     },
     auth: {
       enabled: 'Enabled',
       disabled: 'Disabled'
-    }
+    },
+    active: {
+      yes: 'Active',
+      no: 'Inactive',
+    },
   },
 
   // Pagination

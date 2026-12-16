@@ -70,7 +70,7 @@ func (dao *TunnelClientDAO) QueryTunnelClients(ginCtx *gin.Context, req *models.
 	baseQuery := fmt.Sprintf(`
 		SELECT tunnelClientId, tenantId, userId, clientName, clientDescription, 
 		       clientVersion, operatingSystem, clientIpAddress, clientMacAddress, serverAddress, serverPort,
-		       authToken, tlsEnable, autoReconnect, maxRetries, retryInterval,
+		       authToken, tlsEnable, tlsCaFile, tlsCaContent, autoReconnect, maxRetries, retryInterval,
 		       reconnectCount, totalConnectTime, heartbeatInterval, heartbeatTimeout, lastHeartbeat,
 		       connectionStatus, lastConnectTime, lastDisconnectTime, serviceCount,
 		       clientConfig, addTime, addWho, editTime, editWho, oprSeqFlag, currentVersion, activeFlag, noteText, extProperty
@@ -128,7 +128,7 @@ func (dao *TunnelClientDAO) GetTunnelClient(ginCtx *gin.Context, tunnelClientId 
 	querySQL := `
 		SELECT tunnelClientId, tenantId, userId, clientName, clientDescription, 
 		       clientVersion, operatingSystem, clientIpAddress, clientMacAddress, serverAddress, serverPort,
-		       authToken, tlsEnable, autoReconnect, maxRetries, retryInterval,
+		       authToken, tlsEnable, tlsCaFile, tlsCaContent, autoReconnect, maxRetries, retryInterval,
 		       reconnectCount, totalConnectTime, heartbeatInterval, heartbeatTimeout, lastHeartbeat,
 		       connectionStatus, lastConnectTime, lastDisconnectTime, serviceCount,
 		       clientConfig, addTime, addWho, editTime, editWho, oprSeqFlag, currentVersion, activeFlag, noteText, extProperty
@@ -246,7 +246,7 @@ func (dao *TunnelClientDAO) UpdateTunnelClient(ginCtx *gin.Context, client *type
 		UPDATE HUB_TUNNEL_CLIENT SET
 			clientName = ?, clientDescription = ?, clientVersion = ?, operatingSystem = ?,
 			clientIpAddress = ?, clientMacAddress = ?, serverAddress = ?, serverPort = ?,
-			authToken = ?, tlsEnable = ?, autoReconnect = ?, maxRetries = ?, retryInterval = ?,
+			authToken = ?, tlsEnable = ?, tlsCaFile = ?, tlsCaContent = ?, autoReconnect = ?, maxRetries = ?, retryInterval = ?,
 			heartbeatInterval = ?, heartbeatTimeout = ?, clientConfig = ?,
 			editTime = ?, editWho = ?, currentVersion = ?,
 			activeFlag = ?, noteText = ?, extProperty = ?
@@ -256,7 +256,7 @@ func (dao *TunnelClientDAO) UpdateTunnelClient(ginCtx *gin.Context, client *type
 	rowsAffected, err := dao.db.Exec(ctx, updateSQL, []interface{}{
 		client.ClientName, client.ClientDescription, client.ClientVersion, client.OperatingSystem,
 		client.ClientIpAddress, client.ClientMacAddress, client.ServerAddress, client.ServerPort,
-		client.AuthToken, client.TlsEnable, client.AutoReconnect, client.MaxRetries, client.RetryInterval,
+		client.AuthToken, client.TlsEnable, client.TlsCaFile, client.TlsCaContent, client.AutoReconnect, client.MaxRetries, client.RetryInterval,
 		client.HeartbeatInterval, client.HeartbeatTimeout, client.ClientConfig,
 		client.EditTime, client.EditWho, client.CurrentVersion,
 		client.ActiveFlag, client.NoteText, client.ExtProperty,
@@ -274,7 +274,16 @@ func (dao *TunnelClientDAO) UpdateTunnelClient(ginCtx *gin.Context, client *type
 	}
 
 	logger.Info("更新客户端成功", "tunnelClientId", client.TunnelClientId)
-	return dao.GetTunnelClient(ginCtx, client.TunnelClientId)
+
+	updated, err := dao.GetTunnelClient(ginCtx, client.TunnelClientId)
+	if err != nil {
+		return nil, err
+	}
+	// 同步到内存中的客户端，使下次连接/自动重连使用新地址
+	if mgr := getTunnelClientManager(); mgr != nil && updated != nil {
+		mgr.ApplyConnectionConfig(updated.TunnelClientId, updated)
+	}
+	return updated, nil
 }
 
 // DeleteTunnelClient 删除客户端（物理删除）

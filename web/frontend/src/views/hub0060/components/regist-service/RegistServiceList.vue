@@ -1,34 +1,38 @@
 <template>
   <div class="regist-service-list">
-    <RsGrid
-      ref="gridRef"
-      module-id="hub0060:regist-service-list"
-      :data="serviceList"
-      :loading="loading"
-      :columns="gridConfig.columns"
-      :selectable="gridConfig.selectable"
-      :row-key="gridConfig.rowKey"
-      height="100%"
-      :menu-config="gridConfig.menuConfig"
-      @menu-click="handleMenuClick"
-    />
+    <div class="regist-service-list__grid">
+      <RsGrid
+        ref="gridRef"
+        module-id="hub0060:regist-service-list"
+        :data="serviceList"
+        :loading="loading"
+        :columns="columns"
+        :selectable="false"
+        row-key="tunnelServiceId"
+        height="100%"
+        :toolbar-config="toolbarConfig"
+        :menu-config="menuConfig"
+        @refresh="loadServiceList"
+        @toolbar-button-click="handleToolbarClick"
+        @menu-click="handleMenuClick"
+      />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { RsGrid, type RsGridColumn, type RsGridExpose, type RsGridMenuConfig } from '@/components/rs-grid'
+import { useModuleI18n } from '@/hooks/useModuleI18n'
 import type { JsonDataObj } from '@/types/api'
+import { RsTag, type RsTagVariant } from '@/ui'
 import { formatDate } from '@/utils/format'
-import { h, onMounted, ref, watch } from 'vue'
+import { computed, h, onMounted, ref, watch } from 'vue'
 import { getRegisteredServices } from '../../api'
 
 defineOptions({
   name: 'RegistServiceList',
 })
 
-/**
- * 服务运行时信息（从服务器获取）。
- */
 interface TunnelService {
   tunnelServiceId: string
   tunnelClientId: string
@@ -56,139 +60,165 @@ const props = withDefaults(defineProps<Props>(), {
   tunnelServerId: '',
 })
 
+const { t } = useModuleI18n('hub0060')
 const gridRef = ref<RsGridExpose | null>(null)
 const loading = ref(false)
 const serviceList = ref<TunnelService[]>([])
 
-const gridConfig: {
-  columns: RsGridColumn<TunnelService>[]
-  selectable: boolean
-  rowKey: string
-  menuConfig: RsGridMenuConfig
-} = {
-  columns: [
-    {
-      key: 'tunnelServerId',
-      title: '服务器ID',
-      width: 180,
-      ellipsis: true,
-      filterable: true,
-    },
-    {
-      key: 'tunnelClientId',
-      title: '客户端ID',
-      width: 200,
-      ellipsis: true,
-      filterable: true,
-    },
-    {
-      key: 'tunnelServiceId',
-      title: '服务ID',
-      width: 200,
-      ellipsis: true,
-      filterable: true,
-    },
-    {
-      key: 'serviceName',
-      title: '服务名称',
-      width: 180,
-      ellipsis: true,
-      filterable: true,
-      render: (row) => h('span', { class: 'font-bold' }, row.serviceName || '-'),
-    },
-    {
-      key: 'serviceType',
-      title: '服务类型',
-      width: 100,
-      align: 'center',
-      ellipsis: true,
-    },
-    {
-      key: 'localAddress',
-      title: '本地地址',
-      width: 200,
-      ellipsis: true,
-      formatter: (_value, row) => `${row.localAddress}:${row.localPort}`,
-    },
-    {
-      key: 'remotePort',
-      title: '远程端口',
-      width: 100,
-      align: 'center',
-      ellipsis: true,
-      formatter: (value) => (value ? String(value) : '-'),
-    },
-    {
-      key: 'serviceStatus',
-      title: '服务状态',
-      width: 100,
-      align: 'center',
-      formatter: (value) => {
-        if (!value) return '-'
-        const statusMap: Record<string, string> = {
-          active: '活跃',
-          inactive: '未活跃',
-          error: '错误',
-        }
-        return statusMap[String(value)] || String(value)
-      },
-    },
-    {
-      key: 'connectionCount',
-      title: '连接数',
-      width: 100,
-      align: 'center',
-      formatter: (value) => String(value || 0),
-    },
-    {
-      key: 'totalConnections',
-      title: '总连接数',
-      width: 120,
-      align: 'center',
-      formatter: (value) => String(value || 0),
-    },
-    {
-      key: 'registeredTime',
-      title: '注册时间',
-      width: 160,
-      ellipsis: true,
-      formatter: (value) => (value ? formatDate(value as string, 'YYYY-MM-DD HH:mm:ss') : '-'),
-    },
-    {
-      key: 'lastActiveTime',
-      title: '最后活动时间',
-      width: 160,
-      ellipsis: true,
-      formatter: (value) => (value ? formatDate(value as string, 'YYYY-MM-DD HH:mm:ss') : '-'),
-    },
-  ],
-  selectable: false,
-  rowKey: 'tunnelServiceId',
-  menuConfig: {
-    enabled: true,
-    items: [{ key: 'refresh', label: '刷新', icon: 'refresh-cw', requireRow: false }],
-  },
+function serviceStatusVariant(status?: string): RsTagVariant {
+  switch (String(status || '').toLowerCase()) {
+    case 'active':
+      return 'success'
+    case 'inactive':
+      return 'warning'
+    case 'error':
+      return 'danger'
+    default:
+      return 'default'
+  }
 }
+
+function serviceStatusText(status?: string): string {
+  const key = String(status || '').toLowerCase()
+  if (key === 'active') return t('registService.active')
+  if (key === 'inactive') return t('registService.inactive')
+  if (key === 'error') return t('registService.error')
+  return status || '-'
+}
+
+function serviceTypeVariant(type?: string): RsTagVariant {
+  const v = String(type || '').toLowerCase()
+  if (v === 'https' || v === 'tls') return 'success'
+  if (v === 'http') return 'info'
+  if (v === 'udp') return 'warning'
+  return 'default'
+}
+
+const columns = computed<RsGridColumn<TunnelService>[]>(() => [
+  {
+    key: 'serviceName',
+    title: t('table.serviceName'),
+    minWidth: 140,
+    ellipsis: true,
+    filterable: true,
+    render: (row) => h('span', { class: 'regist-service-list__name' }, row.serviceName || '-'),
+  },
+  {
+    key: 'serviceType',
+    title: t('table.serviceType'),
+    width: 88,
+    align: 'center',
+    render: (row) =>
+      h(RsTag, { variant: serviceTypeVariant(row.serviceType), size: 'sm' }, () =>
+        String(row.serviceType || '-').toUpperCase(),
+      ),
+  },
+  {
+    key: 'serviceStatus',
+    title: t('table.serviceStatus'),
+    width: 96,
+    align: 'center',
+    render: (row) =>
+      h(RsTag, { variant: serviceStatusVariant(row.serviceStatus), size: 'sm' }, () =>
+        serviceStatusText(row.serviceStatus),
+      ),
+  },
+  {
+    key: 'remotePort',
+    title: t('table.remotePort'),
+    width: 110,
+    align: 'center',
+    formatter: (value) => (value ? String(value) : '-'),
+  },
+  {
+    key: 'localAddress',
+    title: t('table.localAddress'),
+    width: 168,
+    ellipsis: true,
+    formatter: (_value, row) => `${row.localAddress}:${row.localPort}`,
+  },
+  {
+    key: 'connectionCount',
+    title: t('table.connectionCount'),
+    width: 96,
+    align: 'center',
+    formatter: (value) => String(value || 0),
+  },
+  {
+    key: 'tunnelClientId',
+    title: t('table.clientId'),
+    width: 168,
+    ellipsis: true,
+    filterable: true,
+  },
+  {
+    key: 'tunnelServiceId',
+    title: t('table.serviceId'),
+    width: 168,
+    ellipsis: true,
+    filterable: true,
+  },
+  {
+    key: 'tunnelServerId',
+    title: t('table.serverId'),
+    width: 148,
+    ellipsis: true,
+    filterable: true,
+  },
+  {
+    key: 'totalConnections',
+    title: t('table.totalConnections'),
+    width: 110,
+    align: 'center',
+    formatter: (value) => String(value || 0),
+  },
+  {
+    key: 'registeredTime',
+    title: t('table.registeredTime'),
+    width: 160,
+    ellipsis: true,
+    formatter: (value) => (value ? formatDate(value as string, 'YYYY-MM-DD HH:mm:ss') : '-'),
+  },
+  {
+    key: 'lastActiveTime',
+    title: t('table.lastActiveTime'),
+    width: 160,
+    ellipsis: true,
+    formatter: (value) => (value ? formatDate(value as string, 'YYYY-MM-DD HH:mm:ss') : '-'),
+  },
+])
+
+const toolbarConfig = computed(() => ({
+  show: true,
+  showRefresh: true,
+  align: 'right' as const,
+}))
+
+const menuConfig = computed<RsGridMenuConfig>(() => ({
+  enabled: true,
+  items: [{ key: 'refresh', label: t('actions.refresh'), icon: 'refresh-cw', requireRow: false }],
+}))
 
 const loadServiceList = async () => {
   loading.value = true
   try {
-    const serverId = props.tunnelServerId || ''
-    const response: JsonDataObj = await getRegisteredServices(serverId)
-    if (response.oK) {
-      if (response.bizData) {
-        const bizData = JSON.parse(response.bizData)
-        serviceList.value = Array.isArray(bizData) ? bizData : []
-      } else {
-        serviceList.value = []
-      }
+    const response: JsonDataObj = await getRegisteredServices(props.tunnelServerId || '')
+    if (response.oK && response.bizData) {
+      const bizData = JSON.parse(response.bizData)
+      serviceList.value = Array.isArray(bizData) ? bizData : []
     } else {
       serviceList.value = []
     }
-  } catch (error) {
+  } catch {
     serviceList.value = []
   } finally {
     loading.value = false
+  }
+}
+
+const handleToolbarClick = async (key: string) => {
+  if (key === 'refresh') {
+    await loadServiceList()
   }
 }
 
@@ -217,8 +247,28 @@ defineExpose({
 
 <style scoped lang="scss">
 .regist-service-list {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
+  min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0 2px;
+}
+
+.regist-service-list__grid {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.regist-service-list__name {
+  font-weight: 600;
+  color: var(--rs-color-text, inherit);
 }
 </style>

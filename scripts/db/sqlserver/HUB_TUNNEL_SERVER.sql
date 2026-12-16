@@ -16,6 +16,10 @@ CREATE TABLE HUB_TUNNEL_SERVER (
                                      tlsEnable NVARCHAR(1) NOT NULL DEFAULT N'N',
                                      tlsCertFile NVARCHAR(255) DEFAULT NULL,
                                      tlsKeyFile NVARCHAR(255) DEFAULT NULL,
+                                     tlsCaFile NVARCHAR(255) DEFAULT NULL,
+                                     tlsCertContent NVARCHAR(MAX) DEFAULT NULL,
+                                     tlsKeyContent NVARCHAR(MAX) DEFAULT NULL,
+                                     tlsCaContent NVARCHAR(MAX) DEFAULT NULL,
                                      heartbeatInterval INT NOT NULL DEFAULT 30,
                                      heartbeatTimeout INT NOT NULL DEFAULT 90,
                                      logLevel NVARCHAR(10) NOT NULL DEFAULT N'info',
@@ -58,6 +62,7 @@ ALTER TABLE HUB_TUNNEL_SERVER ALTER COLUMN authToken NVARCHAR(100) NULL;
 ALTER TABLE HUB_TUNNEL_SERVER ALTER COLUMN tlsEnable NVARCHAR(1) NOT NULL;
 ALTER TABLE HUB_TUNNEL_SERVER ALTER COLUMN tlsCertFile NVARCHAR(255) NULL;
 ALTER TABLE HUB_TUNNEL_SERVER ALTER COLUMN tlsKeyFile NVARCHAR(255) NULL;
+ALTER TABLE HUB_TUNNEL_SERVER ALTER COLUMN tlsCaFile NVARCHAR(255) NULL;
 ALTER TABLE HUB_TUNNEL_SERVER ALTER COLUMN logLevel NVARCHAR(10) NOT NULL;
 ALTER TABLE HUB_TUNNEL_SERVER ALTER COLUMN serverStatus NVARCHAR(20) NOT NULL;
 ALTER TABLE HUB_TUNNEL_SERVER ALTER COLUMN configVersion NVARCHAR(32) NULL;

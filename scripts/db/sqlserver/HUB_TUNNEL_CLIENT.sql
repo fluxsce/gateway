@@ -14,6 +14,8 @@ CREATE TABLE HUB_TUNNEL_CLIENT (
                                      serverPort INT NOT NULL DEFAULT 7000,
                                      authToken NVARCHAR(100) NOT NULL,
                                      tlsEnable NVARCHAR(1) NOT NULL DEFAULT N'N',
+                                     tlsCaFile NVARCHAR(255) DEFAULT NULL,
+                                     tlsCaContent NVARCHAR(MAX) DEFAULT NULL,
                                      autoReconnect NVARCHAR(1) NOT NULL DEFAULT N'Y',
                                      maxRetries INT NOT NULL DEFAULT 5,
                                      retryInterval INT NOT NULL DEFAULT 20,
@@ -64,6 +66,7 @@ ALTER TABLE HUB_TUNNEL_CLIENT ALTER COLUMN clientMacAddress NVARCHAR(20) NULL;
 ALTER TABLE HUB_TUNNEL_CLIENT ALTER COLUMN serverAddress NVARCHAR(100) NOT NULL;
 ALTER TABLE HUB_TUNNEL_CLIENT ALTER COLUMN authToken NVARCHAR(100) NOT NULL;
 ALTER TABLE HUB_TUNNEL_CLIENT ALTER COLUMN tlsEnable NVARCHAR(1) NOT NULL;
+ALTER TABLE HUB_TUNNEL_CLIENT ALTER COLUMN tlsCaFile NVARCHAR(255) NULL;
 ALTER TABLE HUB_TUNNEL_CLIENT ALTER COLUMN autoReconnect NVARCHAR(1) NOT NULL;
 ALTER TABLE HUB_TUNNEL_CLIENT ALTER COLUMN connectionStatus NVARCHAR(20) NOT NULL;
 ALTER TABLE HUB_TUNNEL_CLIENT ALTER COLUMN addWho NVARCHAR(32) NOT NULL;

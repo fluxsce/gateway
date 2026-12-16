@@ -15,6 +15,21 @@ type MessageContent =
       type?: string
     }
 
+const TOAST_TEXT_MAX = 220
+
+/** 去掉 HubError 源码位置，并限制长度，避免 toast 撑破视口 */
+function sanitizeToastText(text: string): string {
+  let s = String(text || '')
+    .replace(/\s*\(at\s+[^)]+\)/gi, '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  if (s.length > TOAST_TEXT_MAX) {
+    s = `${s.slice(0, TOAST_TEXT_MAX - 1)}…`
+  }
+  return s
+}
+
 function mapPosition(position?: string): RsToastPosition | undefined {
   if (!position) return undefined
   if (position === 'top') return 'top-center'
@@ -24,13 +39,15 @@ function mapPosition(position?: string): RsToastPosition | undefined {
 
 function toToastInput(content: MessageContent): RsToastInput {
   if (typeof content === 'string' || typeof content === 'number') {
-    return String(content)
+    return sanitizeToastText(String(content))
   }
   const title = content.title ?? content.content
   if (title === undefined || title === null) return ''
   return {
-    title: String(title),
-    description: content.description,
+    title: sanitizeToastText(String(title)),
+    description: content.description
+      ? sanitizeToastText(String(content.description))
+      : undefined,
     duration: content.duration,
     position: mapPosition(content.position),
   }

@@ -58,9 +58,12 @@ export interface TunnelStaticServer {
   readTimeout: number                    // 读取超时时间(秒)
   writeTimeout: number                   // 写入超时时间(秒)
   tlsEnable: TlsEnable                   // 启用TLS(N禁用,Y启用)
-  tlsCertFile?: string | null            // TLS证书文件路径
-  tlsKeyFile?: string | null             // TLS私钥文件路径
-  tlsCaFile?: string | null              // TLS CA证书文件路径
+  tlsCertFile?: string | null            // TLS证书上传文件名
+  tlsKeyFile?: string | null             // TLS私钥上传文件名
+  tlsCaFile?: string | null              // TLS CA上传文件名
+  tlsCertContent?: string | null         // TLS证书PEM内容
+  tlsKeyContent?: string | null          // TLS私钥PEM内容
+  tlsCaContent?: string | null           // TLS CA PEM内容
   logLevel: string                       // 日志级别(debug,info,warn,error)
   logFile?: string | null                // 日志文件路径
   serverStatus: ServerStatus             // 服务器状态(running,stopped,error)
