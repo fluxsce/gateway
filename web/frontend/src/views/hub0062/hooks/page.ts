@@ -297,21 +297,21 @@ export function useTunnelClientPage(gridRef?: Ref<any> | any, searchFormRef?: Re
    * 处理连接
    */
   const handleConnect = async (client: TunnelClient) => {
-    await service.connectClient(client)
+    await service.connectClient(client.tunnelClientId)
   }
 
   /**
    * 处理断开连接
    */
   const handleDisconnect = async (client: TunnelClient) => {
-    await service.disconnectClient(client)
+    await service.disconnectClient(client.tunnelClientId)
   }
 
   /**
    * 处理删除
    */
   const handleDelete = async (client: TunnelClient) => {
-    await service.deleteClient(client)
+    await service.deleteClient(client.tunnelClientId)
   }
 
   return {
