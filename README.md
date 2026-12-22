@@ -79,7 +79,7 @@
 
 ## 快速开始
 
-示例版本 **3.5.8**，安装包与镜像以 [GitHub Releases](https://github.com/fluxsce/gateway/releases) 最新版为准。
+示例版本 **3.5.9**，安装包与镜像以 [GitHub Releases](https://github.com/fluxsce/gateway/releases) 最新版为准。
 
 | 项 | 值 |
 |----|----|
@@ -94,18 +94,18 @@
 镜像内含配置、数据库脚本和前端资源，默认 SQLite。
 
 ```bash
-docker pull ghcr.io/fluxsce/gateway:3.5.8
+docker pull ghcr.io/fluxsce/gateway:3.5.9
 
 docker run -d --name gateway \
   -p 8080:8080 \
   -p 12003:12003 \
-  ghcr.io/fluxsce/gateway:3.5.8
+  ghcr.io/fluxsce/gateway:3.5.9
 ```
 
 国内镜像：
 
 ```bash
-docker pull crpi-25xt72cd1prwdj5s.cn-hangzhou.personal.cr.aliyuncs.com/datahub-images/gateway:3.5.8
+docker pull crpi-25xt72cd1prwdj5s.cn-hangzhou.personal.cr.aliyuncs.com/datahub-images/gateway:3.5.9
 ```
 
 个人版 ACR 通常需先 `docker login`。MySQL + Redis 编排见 [容器化部署](docs/zh-CN/04-容器化部署.md)。
@@ -116,14 +116,14 @@ docker pull crpi-25xt72cd1prwdj5s.cn-hangzhou.personal.cr.aliyuncs.com/datahub-i
 
 | 文件 | 平台 | 数据库 |
 |------|------|--------|
-| `gateway-linux-amd64-3.5.8.tar.gz` | Linux amd64 | MySQL / SQLite / ClickHouse |
-| `gateway-linux-arm64-3.5.8.tar.gz` | Linux arm64 | 同上 |
-| `gateway-windows-amd64-3.5.8.zip` | Windows amd64 | 同上 |
-| `gateway-linux-amd64-oracle-3.5.8.tar.gz` | Linux amd64 | 上表 + Oracle |
-| `gateway-windows-amd64-oracle-3.5.8.zip` | Windows amd64 | 上表 + Oracle |
+| `gateway-linux-amd64-3.5.9.tar.gz` | Linux amd64 | MySQL / SQLite / ClickHouse |
+| `gateway-linux-arm64-3.5.9.tar.gz` | Linux arm64 | 同上 |
+| `gateway-windows-amd64-3.5.9.zip` | Windows amd64 | 同上 |
+| `gateway-linux-amd64-oracle-3.5.9.tar.gz` | Linux amd64 | 上表 + Oracle |
+| `gateway-windows-amd64-oracle-3.5.9.zip` | Windows amd64 | 上表 + Oracle |
 
 ```bash
-tar -xzf gateway-linux-amd64-3.5.8.tar.gz
+tar -xzf gateway-linux-amd64-3.5.9.tar.gz
 cd gateway
 ./gateway --config ./configs
 ```
@@ -158,17 +158,14 @@ pnpm run dev:vite
 
 ## 版本升级
 
-以 `/opt/gateway` 为例。先备份 `database.yaml`，解压覆盖后再拷回。
+非容器化 Linux 推荐用升级脚本（停服、备份/还原 `configs/`、解压、`chown`、启服）：
 
 ```bash
-sudo systemctl stop gateway
-sudo cp /opt/gateway/configs/database.yaml /tmp/database.yaml.bak
-sudo tar -xzf gateway-linux-amd64-*.tar.gz -C /opt
-sudo cp /tmp/database.yaml.bak /opt/gateway/configs/database.yaml
-sudo systemctl start gateway
+sudo bash /opt/gateway/scripts/deploy/upgrade-service-linux.sh \
+  /path/to/gateway-linux-amd64-3.5.9.tar.gz
 ```
 
-Windows 与 Docker 见 [安装部署](docs/zh-CN/03-安装部署.md)、[容器化部署](docs/zh-CN/04-容器化部署.md)。
+旧版没有该脚本时，先从新包抽出再执行，见 [安装部署](docs/zh-CN/03-安装部署.md#升级)。Windows 与 Docker 见同文档与 [容器化部署](docs/zh-CN/04-容器化部署.md)。
 
 ---
 

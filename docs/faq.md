@@ -1,6 +1,6 @@
 # FAQ
 
-安装包与镜像版本以 [GitHub Releases](https://github.com/fluxsce/gateway/releases) 为准。下文以 3.5.8 为例。
+安装包与镜像版本以 [GitHub Releases](https://github.com/fluxsce/gateway/releases) 为准。下文以 3.5.9 为例。
 
 ## 控制台打不开
 
@@ -41,8 +41,8 @@ SQLite 驱动是 `github.com/mattn/go-sqlite3`，必须 CGO。安装 [TDM-GCC](h
 
 没有 Docker Hub 官方镜像。请用：
 
-- `ghcr.io/fluxsce/gateway:3.5.8`
-- `crpi-25xt72cd1prwdj5s.cn-hangzhou.personal.cr.aliyuncs.com/datahub-images/gateway:3.5.8`
+- `ghcr.io/fluxsce/gateway:3.5.9`
+- `crpi-25xt72cd1prwdj5s.cn-hangzhou.personal.cr.aliyuncs.com/datahub-images/gateway:3.5.9`
 
 ## 构建脚本一运行就找 Oracle
 
@@ -50,14 +50,14 @@ SQLite 驱动是 `github.com/mattn/go-sqlite3`，必须 CGO。安装 [TDM-GCC](h
 
 ```bash
 # Windows（默认就是 no_oracle）
-scripts\build\build-win10.cmd --version=3.5.8
+scripts\build\build-win10.cmd --version=3.5.9
 
 # 需要 Oracle 时
-scripts\build\build-win10.cmd --oracle --version=3.5.8
+scripts\build\build-win10.cmd --oracle --version=3.5.9
 
 # Linux（默认 no_oracle）
-./scripts/build/build-centos7.sh --version=3.5.8
-./scripts/build/build-centos7.sh --oracle --version=3.5.8
+./scripts/build/build-centos7.sh --version=3.5.9
+./scripts/build/build-centos7.sh --oracle --version=3.5.9
 ```
 
 未传 `--version` 时脚本会交互询问。
@@ -75,7 +75,7 @@ cd scripts/db/mysql && mysql -u root -p gateway < init.sql
 
 ## 升级后连不上库
 
-安装包会覆盖 `configs/`。升级前备份 `database.yaml`，解压后再拷回去。步骤见根目录 [README.md](../README.md) 与 [安装部署](zh-CN/03-安装部署.md)。
+安装包会覆盖 `configs/`。用 `scripts/deploy/upgrade-service-linux.sh` 升级时会自动备份并还原整个 `configs/`；手工升级请先备份 `database.yaml`（以及改过的其它 YAML），解压后再拷回去。步骤见根目录 [README.md](../README.md) 与 [安装部署](zh-CN/03-安装部署.md)。
 
 ## 进程起来了，怎么配第一条转发路由
 

@@ -169,7 +169,14 @@ func (w *MongoWriter) PatchBackendStatus(ctx context.Context, tenantID, traceID 
 		setDoc["backendResponseTimeMs"] = responseTimeMs
 		update["$inc"] = mongotypes.Document{"totalProcessingTimeMs": responseTimeMs}
 	}
-	filter := mongotypes.Filter{"tenantId": tenantID, "traceId": traceID}
+	filter := mongotypes.Filter{
+		"tenantId": tenantID,
+		"traceId":  traceID,
+		"$or": []mongotypes.Filter{
+			{"backendStatusCode": 0},
+			{"backendStatusCode": mongotypes.Filter{"$exists": false}},
+		},
+	}
 	database, err := w.database()
 	if err != nil {
 		return 0, fmt.Errorf("failed to get default database: %w", err)
@@ -512,6 +519,7 @@ func (w *MongoWriter) insertBackendTraceLogMany(ctx context.Context, logs []*typ
 }
 
 func (w *MongoWriter) insertOne(ctx context.Context, log *types.AccessLog) error {
+	types.ApplyPendingBackendStatus(log)
 	doc, err := utils.ConvertToDocument(log)
 	if err != nil {
 		return fmt.Errorf("failed to convert log to document: %w", err)
@@ -525,6 +533,10 @@ func (w *MongoWriter) insertOne(ctx context.Context, log *types.AccessLog) error
 	if _, err = collection.InsertOne(ctx, doc, nil); err != nil {
 		return fmt.Errorf("failed to insert document: %w", err)
 	}
+	types.FinishPendingBackendStatusAfterInsert(log, func(statusCode, responseTimeMs int) error {
+		_, patchErr := w.PatchBackendStatus(ctx, log.TenantID, log.TraceID, statusCode, responseTimeMs)
+		return patchErr
+	})
 	return nil
 }
 
@@ -532,6 +544,7 @@ func (w *MongoWriter) insertMany(ctx context.Context, logs []*types.AccessLog) e
 	if len(logs) == 0 {
 		return nil
 	}
+	types.ApplyPendingBackendStatusBatch(logs)
 	documents, err := utils.ConvertToDocuments(logs)
 	if err != nil {
 		return fmt.Errorf("failed to convert logs to documents: %w", err)
@@ -545,5 +558,9 @@ func (w *MongoWriter) insertMany(ctx context.Context, logs []*types.AccessLog) e
 	if _, err = collection.InsertMany(ctx, documents, nil); err != nil {
 		return fmt.Errorf("failed to insert documents: %w", err)
 	}
+	types.FinishPendingBackendStatusAfterInsertBatch(logs, func(log *types.AccessLog, statusCode, responseTimeMs int) error {
+		_, patchErr := w.PatchBackendStatus(ctx, log.TenantID, log.TraceID, statusCode, responseTimeMs)
+		return patchErr
+	})
 	return nil
 }

@@ -47,6 +47,24 @@ type asyncForwardSnapshot struct {
 	OriginalQuery   string                     `json:"originalQuery,omitempty"`
 }
 
+// asyncAcceptCapture 在写出接单响应时顺带留下正文，供主表 response_body 使用。
+type asyncAcceptCapture struct {
+	http.ResponseWriter
+	buf bytes.Buffer
+}
+
+// Write 写出响应的同时追加捕获缓冲。
+func (w *asyncAcceptCapture) Write(p []byte) (int, error) {
+	if w == nil {
+		return 0, nil
+	}
+	_, _ = w.buf.Write(p)
+	if w.ResponseWriter == nil {
+		return len(p), nil
+	}
+	return w.ResponseWriter.Write(p)
+}
+
 // discardResponseWriter 吃掉上游响应。调用方已经收到 202，上游正文只进入追踪日志。
 type discardResponseWriter struct {
 	header http.Header
@@ -83,11 +101,16 @@ func (h *HTTPProxy) acceptAsync(ctx *core.Context) bool {
 
 	body, err := readAsyncBody(ctx.Request)
 	if err != nil {
-		ctx.Abort(http.StatusBadRequest, map[string]string{
-			"error": err.Error(),
+		h.writeAsyncClientResponse(ctx, func() {
+			ctx.Abort(http.StatusBadRequest, map[string]string{
+				"error": err.Error(),
+			})
 		})
 		return true
 	}
+	// 入队路径不再走同步转发的 CommitBody。开启记录请求体时先放到 request_body，
+	// 否则主表访问日志为空，报文体关键字查询对异步请求失效。
+	h.rememberAsyncRequestBody(ctx, body)
 
 	timeout := h.resolveRequestTimeout(ctx)
 	if timeout <= 0 {
@@ -95,15 +118,19 @@ func (h *HTTPProxy) acceptAsync(ctx *core.Context) bool {
 	}
 	job, err := buildAsyncJob(ctx, body, timeout)
 	if err != nil {
-		ctx.Abort(http.StatusInternalServerError, map[string]string{
-			"error": err.Error(),
+		h.writeAsyncClientResponse(ctx, func() {
+			ctx.Abort(http.StatusInternalServerError, map[string]string{
+				"error": err.Error(),
+			})
 		})
 		return true
 	}
 	queue := asyncqueue.Default()
 	if queue == nil {
-		ctx.Abort(http.StatusServiceUnavailable, map[string]string{
-			"error": "异步转发队列不可用",
+		h.writeAsyncClientResponse(ctx, func() {
+			ctx.Abort(http.StatusServiceUnavailable, map[string]string{
+				"error": "异步转发队列不可用",
+			})
 		})
 		return true
 	}
@@ -111,17 +138,51 @@ func (h *HTTPProxy) acceptAsync(ctx *core.Context) bool {
 	defer cancel()
 	if err = queue.Enqueue(writeCtx, job); err != nil {
 		logger.Error("异步转发入队失败", "error", err.Error(), "traceId", job.TraceID)
-		ctx.Abort(http.StatusServiceUnavailable, map[string]string{
-			"error": "异步转发入队失败",
+		h.writeAsyncClientResponse(ctx, func() {
+			ctx.Abort(http.StatusServiceUnavailable, map[string]string{
+				"error": "异步转发入队失败",
+			})
 		})
 		return true
 	}
 
 	path := jobPath(ctx.Request)
 	status := asyncResponseStatus(ctx)
-	writeAsyncAccepted(ctx, status, path, job.TraceID)
+	h.writeAsyncClientResponse(ctx, func() {
+		writeAsyncAccepted(ctx, status, path, job.TraceID)
+	})
 	logger.Info("异步转发已入队", "forwardId", job.ForwardID, "instanceId", job.InstanceID, "traceId", job.TraceID)
 	return true
+}
+
+// rememberAsyncRequestBody 在开启记录请求体时把入队正文写入 request_body。
+// 主表访问日志和报文体关键字查询都读这个键；截断仍由写库完成。
+func (h *HTTPProxy) rememberAsyncRequestBody(ctx *core.Context, body []byte) {
+	if h == nil || ctx == nil || !h.shouldRecordRequestBody(ctx) {
+		return
+	}
+	ctx.Set("request_body", append([]byte(nil), body...))
+}
+
+// writeAsyncClientResponse 写出接单或失败响应。开启记录响应体时把实际写出的字节放到 response_body。
+func (h *HTTPProxy) writeAsyncClientResponse(ctx *core.Context, write func()) {
+	if write == nil {
+		return
+	}
+	if ctx == nil || ctx.Writer == nil || h == nil || !h.shouldRecordResponseBody(ctx) {
+		write()
+		return
+	}
+	orig := ctx.Writer
+	capture := &asyncAcceptCapture{ResponseWriter: orig}
+	ctx.Writer = capture
+	defer func() {
+		ctx.Writer = orig
+	}()
+	write()
+	if capture.buf.Len() > 0 {
+		ctx.Set("response_body", append([]byte(nil), capture.buf.Bytes()...))
+	}
 }
 
 // DispatchAsyncJob 按队列中的快照转发一次。供队列消费和测试调用。

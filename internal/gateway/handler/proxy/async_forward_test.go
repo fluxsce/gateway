@@ -308,3 +308,95 @@ func TestAsyncForwardUsesConfiguredBody(t *testing.T) {
 		t.Fatalf("content-type=%s", recorder.Header().Get("Content-Type"))
 	}
 }
+
+func TestAsyncForwardRecordsMainLogBodies(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("入队前不应访问上游")
+	}))
+	defer upstream.Close()
+
+	manager := service.NewServiceManager()
+	if err := manager.AddService(&service.ServiceConfig{
+		ID: "async-log-body", Name: "async-log-body", Strategy: service.RoundRobin,
+		Nodes: []*service.NodeConfig{{ID: "n", URL: upstream.URL, Weight: 1, Health: true, Enabled: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	httpProxy, err := NewHTTPProxy(ProxyConfig{Type: ProxyTypeHTTP, Enabled: true, Name: "async-log-body"}, manager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer httpProxy.Close()
+	asyncqueue.SetDefault(asyncqueue.NewMemory())
+	t.Cleanup(func() { asyncqueue.SetDefault(nil) })
+
+	payload := []byte(`{"orderId":"keyword-async-body"}`)
+	request := httptest.NewRequest(http.MethodPost, "http://gateway/hook", strings.NewReader(string(payload)))
+	recorder := httptest.NewRecorder()
+	ctx := core.NewContext(recorder, request)
+	ctx.SetServiceIDs([]string{"async-log-body"})
+	ctx.Set(constants.ContextKeyGatewayInstanceID, "inst-async")
+	ctx.Set(constants.ContextKeyAsyncForward, true)
+	ctx.SetLogConfig(&types.LogConfig{
+		RecordRequestBody:  "Y",
+		RecordResponseBody: "Y",
+		MaxBodySizeBytes:   8,
+	})
+
+	if httpProxy.Handle(ctx) {
+		t.Fatal("异步转发应结束处理器链")
+	}
+	gotReq, ok := ctx.Get("request_body")
+	if !ok {
+		t.Fatal("开启记录请求体时应写入 request_body")
+	}
+	storedReq, _ := gotReq.([]byte)
+	if string(storedReq) != string(payload) {
+		t.Fatalf("request_body 应是完整入队正文, 截断留给写库, got %q", storedReq)
+	}
+	gotResp, ok := ctx.Get("response_body")
+	if !ok {
+		t.Fatal("开启记录响应体时应写入 response_body")
+	}
+	storedResp, _ := gotResp.([]byte)
+	if string(storedResp) != recorder.Body.String() {
+		t.Fatalf("response_body=%q recorder=%q", storedResp, recorder.Body.String())
+	}
+}
+
+func TestAsyncForwardSkipsMainLogBodiesWhenDisabled(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer upstream.Close()
+
+	manager := service.NewServiceManager()
+	if err := manager.AddService(&service.ServiceConfig{
+		ID: "async-log-skip", Name: "async-log-skip", Strategy: service.RoundRobin,
+		Nodes: []*service.NodeConfig{{ID: "n", URL: upstream.URL, Weight: 1, Health: true, Enabled: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	httpProxy, err := NewHTTPProxy(ProxyConfig{Type: ProxyTypeHTTP, Enabled: true, Name: "async-log-skip"}, manager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer httpProxy.Close()
+	asyncqueue.SetDefault(asyncqueue.NewMemory())
+	t.Cleanup(func() { asyncqueue.SetDefault(nil) })
+
+	request := httptest.NewRequest(http.MethodPost, "http://gateway/hook", strings.NewReader("hello"))
+	ctx := core.NewContext(httptest.NewRecorder(), request)
+	ctx.SetServiceIDs([]string{"async-log-skip"})
+	ctx.Set(constants.ContextKeyGatewayInstanceID, "inst-async")
+	ctx.Set(constants.ContextKeyAsyncForward, true)
+	ctx.SetLogConfig(&types.LogConfig{RecordRequestBody: "N", RecordResponseBody: "N"})
+
+	if httpProxy.Handle(ctx) {
+		t.Fatal("异步转发应结束处理器链")
+	}
+	if _, ok := ctx.Get("request_body"); ok {
+		t.Fatal("未开启记录请求体时不应写入 request_body")
+	}
+	if _, ok := ctx.Get("response_body"); ok {
+		t.Fatal("未开启记录响应体时不应写入 response_body")
+	}
+}

@@ -145,12 +145,13 @@ func (w *ClickHouseWriter) PatchBackendStatus(ctx context.Context, tenantID, tra
 		set += ", backendResponseTimeMs = ?, totalProcessingTimeMs = totalProcessingTimeMs + ?"
 		args = append(args, responseTimeMs, responseTimeMs)
 	}
-	query := "ALTER TABLE HUB_GW_ACCESS_LOG UPDATE " + set + " WHERE tenantId = ? AND traceId = ?"
+	query := "ALTER TABLE HUB_GW_ACCESS_LOG UPDATE " + set + " WHERE tenantId = ? AND traceId = ? AND backendStatusCode = 0"
 	args = append(args, tenantID, traceID)
 	if _, err := w.db.Exec(ctx, query, args, true); err != nil {
 		return 0, fmt.Errorf("patch backend status: %w", err)
 	}
-	return 1, nil
+	// 变更是异步的，无法确认行是否已存在。返回 0，让暂存留给落库路径套用。
+	return 0, nil
 }
 
 // Write 写入单条访问日志
@@ -606,6 +607,7 @@ func (w *ClickHouseWriter) batchWriteDirectly(ctx context.Context, logs []*types
 	}
 
 	startTime := time.Now()
+	types.ApplyPendingBackendStatusBatch(logs)
 
 	write, cancel := asyncq.EnsureWriteCtxTimeout(ctx, types.BatchTimeout(w.config))
 	defer cancel()
@@ -614,6 +616,10 @@ func (w *ClickHouseWriter) batchWriteDirectly(ctx context.Context, logs []*types
 	if err != nil {
 		return fmt.Errorf("failed to write ClickHouse log batch: %w", err)
 	}
+	types.FinishPendingBackendStatusAfterInsertBatch(logs, func(log *types.AccessLog, statusCode, responseTimeMs int) error {
+		_, patchErr := w.PatchBackendStatus(write, log.TenantID, log.TraceID, statusCode, responseTimeMs)
+		return patchErr
+	})
 
 	w.insertedCount.Add(uint64(len(logs)))
 	w.batchCount.Add(1)
@@ -632,12 +638,17 @@ func (w *ClickHouseWriter) batchWriteDirectly(ctx context.Context, logs []*types
 }
 
 func (w *ClickHouseWriter) writeDirectly(ctx context.Context, log *types.AccessLog) error {
+	types.ApplyPendingBackendStatus(log)
 	write, cancel := asyncq.EnsureWriteCtxTimeout(ctx, types.BatchTimeout(w.config))
 	defer cancel()
 	_, err := w.db.Insert(write, "HUB_GW_ACCESS_LOG", log, true)
 	if err != nil {
 		return fmt.Errorf("failed to write ClickHouse log: %w", err)
 	}
+	types.FinishPendingBackendStatusAfterInsert(log, func(statusCode, responseTimeMs int) error {
+		_, patchErr := w.PatchBackendStatus(write, log.TenantID, log.TraceID, statusCode, responseTimeMs)
+		return patchErr
+	})
 	w.insertedCount.Add(1)
 	return nil
 }

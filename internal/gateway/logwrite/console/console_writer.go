@@ -91,7 +91,10 @@ func (w *ConsoleWriter) Write(ctx context.Context, log *types.AccessLog) error {
 	if log == nil {
 		return nil
 	}
-	return w.offer(w.formatter.Format(log))
+	types.ApplyPendingBackendStatus(log)
+	err := w.offer(w.formatter.Format(log))
+	types.ForgetBackendStatusPatch(log.TenantID, log.TraceID)
+	return err
 }
 
 // BatchWrite 批量写入日志（简化实现，逐条写入）

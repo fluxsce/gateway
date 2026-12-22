@@ -177,7 +177,7 @@ func (w *DBWriter) PatchBackendStatus(ctx context.Context, tenantID, traceID str
 		set += ", backendResponseTimeMs = ?, totalProcessingTimeMs = totalProcessingTimeMs + ?"
 		args = append(args, responseTimeMs, responseTimeMs)
 	}
-	query := "UPDATE HUB_GW_ACCESS_LOG SET " + set + " WHERE tenantId = ? AND traceId = ? AND activeFlag = 'Y'"
+	query := "UPDATE HUB_GW_ACCESS_LOG SET " + set + " WHERE tenantId = ? AND traceId = ? AND activeFlag = 'Y' AND backendStatusCode = 0"
 	args = append(args, tenantID, traceID)
 	rows, err := w.db.Exec(ctx, query, args, true)
 	if err != nil {
@@ -530,12 +530,17 @@ func (w *DBWriter) onTraceWriteFail(batch []*types.BackendTraceLog, err error, w
 
 // writeDirectly 直接写入单条日志到数据库
 func (w *DBWriter) writeDirectly(ctx context.Context, log *types.AccessLog) error {
+	types.ApplyPendingBackendStatus(log)
 	write, cancel := asyncq.EnsureWriteCtxTimeout(ctx, types.BatchTimeout(w.config))
 	defer cancel()
 	_, err := w.db.Insert(write, "HUB_GW_ACCESS_LOG", log, true)
 	if err != nil {
 		return fmt.Errorf("failed to write log: %w", err)
 	}
+	types.FinishPendingBackendStatusAfterInsert(log, func(statusCode, responseTimeMs int) error {
+		_, patchErr := w.PatchBackendStatus(write, log.TenantID, log.TraceID, statusCode, responseTimeMs)
+		return patchErr
+	})
 	return nil
 }
 
@@ -545,6 +550,7 @@ func (w *DBWriter) batchWriteDirectly(ctx context.Context, logs []*types.AccessL
 		return nil
 	}
 
+	types.ApplyPendingBackendStatusBatch(logs)
 	write, cancel := asyncq.EnsureWriteCtxTimeout(ctx, types.BatchTimeout(w.config))
 	defer cancel()
 	// 使用数据库的批量插入方法，自动处理SQL构建和事务提交
@@ -552,7 +558,10 @@ func (w *DBWriter) batchWriteDirectly(ctx context.Context, logs []*types.AccessL
 	if err != nil {
 		return fmt.Errorf("failed to write log batch: %w", err)
 	}
-
+	types.FinishPendingBackendStatusAfterInsertBatch(logs, func(log *types.AccessLog, statusCode, responseTimeMs int) error {
+		_, patchErr := w.PatchBackendStatus(write, log.TenantID, log.TraceID, statusCode, responseTimeMs)
+		return patchErr
+	})
 	return nil
 }
 

@@ -79,7 +79,7 @@ Full capability list: [Introduction](docs/en/01-introduction.md).
 
 ## Quick start
 
-Examples use **3.5.8**. Prefer the latest assets on [GitHub Releases](https://github.com/fluxsce/gateway/releases).
+Examples use **3.5.9**. Prefer the latest assets on [GitHub Releases](https://github.com/fluxsce/gateway/releases).
 
 | Item | Value |
 |------|-------|
@@ -94,18 +94,18 @@ Examples use **3.5.8**. Prefer the latest assets on [GitHub Releases](https://gi
 The image includes configs, DB scripts, and the frontend. Default database is SQLite.
 
 ```bash
-docker pull ghcr.io/fluxsce/gateway:3.5.8
+docker pull ghcr.io/fluxsce/gateway:3.5.9
 
 docker run -d --name gateway \
   -p 8080:8080 \
   -p 12003:12003 \
-  ghcr.io/fluxsce/gateway:3.5.8
+  ghcr.io/fluxsce/gateway:3.5.9
 ```
 
 Mainland China (personal ACR usually requires `docker login`):
 
 ```bash
-docker pull crpi-25xt72cd1prwdj5s.cn-hangzhou.personal.cr.aliyuncs.com/datahub-images/gateway:3.5.8
+docker pull crpi-25xt72cd1prwdj5s.cn-hangzhou.personal.cr.aliyuncs.com/datahub-images/gateway:3.5.9
 ```
 
 Compose (MySQL + Redis): [Containerized Deployment](docs/en/04-container-deployment.md).
@@ -116,14 +116,14 @@ Download from [Releases](https://github.com/fluxsce/gateway/releases). Archive r
 
 | File | Platform | Databases |
 |------|----------|-----------|
-| `gateway-linux-amd64-3.5.8.tar.gz` | Linux amd64 | MySQL / SQLite / ClickHouse |
-| `gateway-linux-arm64-3.5.8.tar.gz` | Linux arm64 | same |
-| `gateway-windows-amd64-3.5.8.zip` | Windows amd64 | same |
-| `gateway-linux-amd64-oracle-3.5.8.tar.gz` | Linux amd64 | above + Oracle |
-| `gateway-windows-amd64-oracle-3.5.8.zip` | Windows amd64 | above + Oracle |
+| `gateway-linux-amd64-3.5.9.tar.gz` | Linux amd64 | MySQL / SQLite / ClickHouse |
+| `gateway-linux-arm64-3.5.9.tar.gz` | Linux arm64 | same |
+| `gateway-windows-amd64-3.5.9.zip` | Windows amd64 | same |
+| `gateway-linux-amd64-oracle-3.5.9.tar.gz` | Linux amd64 | above + Oracle |
+| `gateway-windows-amd64-oracle-3.5.9.zip` | Windows amd64 | above + Oracle |
 
 ```bash
-tar -xzf gateway-linux-amd64-3.5.8.tar.gz
+tar -xzf gateway-linux-amd64-3.5.9.tar.gz
 cd gateway
 ./gateway --config ./configs
 ```
@@ -157,17 +157,14 @@ Vite proxies to `http://127.0.0.1:12003`. Or `pnpm run build` and let the gatewa
 
 ## Upgrade
 
-Example directory: `/opt/gateway`. Back up `database.yaml`, extract, restore that file.
+For non-container Linux installs, prefer the upgrade script (stop, back up/restore `configs/`, extract, `chown`, start):
 
 ```bash
-sudo systemctl stop gateway
-sudo cp /opt/gateway/configs/database.yaml /tmp/database.yaml.bak
-sudo tar -xzf gateway-linux-amd64-*.tar.gz -C /opt
-sudo cp /tmp/database.yaml.bak /opt/gateway/configs/database.yaml
-sudo systemctl start gateway
+sudo bash /opt/gateway/scripts/deploy/upgrade-service-linux.sh \
+  /path/to/gateway-linux-amd64-3.5.9.tar.gz
 ```
 
-Windows and Docker: [Installation](docs/en/03-installation.md), [Containerized Deployment](docs/en/04-container-deployment.md).
+If the installed tree does not have the script yet, extract it from the new package first. Details: [Installation](docs/en/03-installation.md#upgrade). Windows and Docker: same doc and [Containers](docs/en/04-container-deployment.md).
 
 ---
 

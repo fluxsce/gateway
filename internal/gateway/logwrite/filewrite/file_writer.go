@@ -171,9 +171,13 @@ func (w *FileWriter) BatchWrite(ctx context.Context, logs []*types.AccessLog) er
 	var totalSize int
 	formattedLogs := make([]string, len(logs))
 	for i, log := range logs {
+		types.ApplyPendingBackendStatus(log)
 		formatted := w.formatLog(log)
 		formattedLogs[i] = formatted
 		totalSize += len(formatted)
+		if log != nil {
+			types.ForgetBackendStatusPatch(log.TenantID, log.TraceID)
+		}
 	}
 
 	// 检查是否需要轮转
@@ -255,7 +259,11 @@ func (w *FileWriter) appendAccess(log *types.AccessLog) error {
 		return fmt.Errorf("writer is closed")
 	}
 
+	types.ApplyPendingBackendStatus(log)
 	formatted := w.formatLog(log)
+	if log != nil {
+		types.ForgetBackendStatusPatch(log.TenantID, log.TraceID)
+	}
 	if w.needRotate(len(formatted)) {
 		if err := w.rotate(); err != nil {
 			logger.Error("Failed to rotate log file", "error", err)

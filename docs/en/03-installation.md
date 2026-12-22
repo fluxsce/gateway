@@ -2,7 +2,7 @@
 
 Run official packages on a host. Containers: [Containerized Deployment](./04-container-deployment.md). Source builds: [Development Guide](./02-quick-start.md).
 
-Examples use **3.5.8** and `/opt/gateway`.
+Examples use **3.5.9** and `/opt/gateway`.
 
 ---
 
@@ -33,8 +33,8 @@ Assets on [Releases](https://github.com/fluxsce/gateway/releases):
 No arm64 Oracle or Windows arm64 packages. Archive root is `gateway/`.
 
 ```bash
-wget https://github.com/fluxsce/gateway/releases/download/v3.5.8/gateway-linux-amd64-3.5.8.tar.gz
-sudo tar -xzf gateway-linux-amd64-3.5.8.tar.gz -C /opt
+wget https://github.com/fluxsce/gateway/releases/download/v3.5.9/gateway-linux-amd64-3.5.9.tar.gz
+sudo tar -xzf gateway-linux-amd64-3.5.9.tar.gz -C /opt
 cd /opt/gateway
 ```
 
@@ -101,24 +101,41 @@ Health is only on **12003**.
 
 ## Upgrade
 
-Stop the service, back up `database.yaml`, extract, restore the file:
+### Recommended: upgrade script (systemd / watchdog)
+
+For non-container Linux installs, use `scripts/deploy/upgrade-service-linux.sh`. It stops the process, backs up and restores `configs/`, extracts the archive, fixes ownership, then starts again.
+
+```bash
+sudo bash /opt/gateway/scripts/deploy/upgrade-service-linux.sh \
+  /path/to/gateway-linux-amd64-3.5.9.tar.gz
+
+# If the installed tree does not have the script yet:
+tar -xzf gateway-linux-amd64-3.5.9.tar.gz gateway/scripts/deploy/upgrade-service-linux.sh
+sudo bash gateway/scripts/deploy/upgrade-service-linux.sh \
+  gateway-linux-amd64-3.5.9.tar.gz
+```
+
+Useful flags: `-d /opt/gateway`, `-y`, `--no-start`. Config backups land in `backup/upgrade-configs-*.tar.gz`.
+
+### Manual steps
 
 ```bash
 sudo systemctl stop gateway
-sudo cp /opt/gateway/configs/database.yaml /tmp/database.yaml.bak
+sudo cp -a /opt/gateway/configs /tmp/gateway-configs.bak
 sudo tar -xzf gateway-linux-amd64-*.tar.gz -C /opt
-sudo cp /tmp/database.yaml.bak /opt/gateway/configs/database.yaml
+sudo cp -a /tmp/gateway-configs.bak/. /opt/gateway/configs/
+sudo chown -R gateway:gateway /opt/gateway
 sudo systemctl start gateway
 ```
 
-Apply `scripts/db/*/patch_*.sql` when [CHANGELOG.md](../../CHANGELOG.md) says so.
+Apply `scripts/db/*/patch_*.sql` when [CHANGELOG.md](../../CHANGELOG.md) says so. For containers, see [Containers](./04-container-deployment.md).
 
 ---
 
 ## Compile yourself
 
 ```bash
-./scripts/build/build-centos7.sh --version=3.5.8
+./scripts/build/build-centos7.sh --version=3.5.9
 chmod +x dist/gateway/gateway
 ```
 

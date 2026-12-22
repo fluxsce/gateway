@@ -325,6 +325,8 @@ func WriteLog(instanceID string, gatewayCtx *core.Context) error {
 		config.SetDefaults()
 	}
 	accessLog := buildAccessLogWithConfig(instanceID, gatewayCtx, config)
+	// 投递可能早于主表落库。写库前套上暂存，列表才能看到后端状态码。
+	types.ApplyPendingBackendStatus(accessLog)
 
 	// 端口重放：沿用原 trace，更新主表同一行，避免重复主键与列表重复；未落库时回退 Insert。
 	isReplay := false
@@ -361,36 +363,30 @@ func WriteLog(instanceID string, gatewayCtx *core.Context) error {
 }
 
 // PatchAccessLogBackendStatus 在异步转发拿到上游状态码后回填主表。
-// 访问日志在接单时已经写入，当时还没有后端状态码。这里不改网关返回给调用方的状态码。
-// 总耗时改为接单耗时加上后端耗时。主表若仍在写入队列里，会再试两次。无法原地更新的写入器直接返回。
+// 先记下待回填状态，供尚未落库的访问日志在插入时套上；若行已在库中，再 UPDATE 一次。
+// 不改网关返回给调用方的状态码。总耗时在首次回填时加上后端耗时。
 func PatchAccessLogBackendStatus(instanceID, tenantID, traceID string, statusCode, responseTimeMs int) {
 	if statusCode <= 0 || instanceID == "" || tenantID == "" || traceID == "" {
 		return
 	}
+	types.RememberBackendStatusPatch(tenantID, traceID, statusCode, responseTimeMs)
 	go applyAccessLogBackendStatus(instanceID, tenantID, traceID, statusCode, responseTimeMs)
 }
 
 func applyAccessLogBackendStatus(instanceID, tenantID, traceID string, statusCode, responseTimeMs int) {
-	waits := []time.Duration{0, 200 * time.Millisecond, 500 * time.Millisecond}
-	for _, wait := range waits {
-		if wait > 0 {
-			time.Sleep(wait)
-		}
-		writer, release, err := acquireLogWriter(instanceID)
-		if err != nil {
-			return
-		}
-		rows, err := writer.PatchBackendStatus(context.Background(), tenantID, traceID, statusCode, responseTimeMs)
-		release()
-		if err != nil {
-			logger.Warn("回填异步转发后端状态码失败", "traceId", traceID, "error", err.Error())
-			return
-		}
-		if rows < 0 || rows > 0 {
-			return
-		}
+	writer, release, err := acquireLogWriter(instanceID)
+	if err != nil {
+		return
 	}
-	logger.Warn("访问日志尚未落库，后端状态码未回填", "traceId", traceID, "status", statusCode)
+	rows, err := writer.PatchBackendStatus(context.Background(), tenantID, traceID, statusCode, responseTimeMs)
+	release()
+	if err != nil {
+		logger.Warn("回填异步转发后端状态码失败", "traceId", traceID, "error", err.Error())
+		return
+	}
+	if rows > 0 {
+		types.ForgetBackendStatusPatch(tenantID, traceID)
+	}
 }
 
 // FlushLogWriter 刷新指定实例写入器的缓冲区

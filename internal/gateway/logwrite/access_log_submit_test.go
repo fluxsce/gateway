@@ -256,6 +256,31 @@ func TestUpdateLogWriterWaitsInflightWrite(t *testing.T) {
 	}
 }
 
+func TestWriteLogAppliesPendingBackendStatus(t *testing.T) {
+	const instanceID = "pending-backend-status"
+	writer := newCaptureAccessWriter()
+	if err := RegisterLogWriter(instanceID, writer); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = UnregisterLogWriter(instanceID) })
+
+	types.RememberBackendStatusPatch("tenant-pending", "TRACE-PENDING-1", 413, 25)
+	t.Cleanup(func() { types.ForgetBackendStatusPatch("tenant-pending", "TRACE-PENDING-1") })
+
+	ctx := newSubmitTestContext("TRACE-PENDING-1", "tenant-pending")
+	if err := WriteLog(instanceID, ctx); err != nil {
+		t.Fatal(err)
+	}
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	if len(writer.logs) != 1 {
+		t.Fatalf("logs=%d", len(writer.logs))
+	}
+	if writer.logs[0].BackendStatusCode != 413 {
+		t.Fatalf("backendStatusCode=%d, want 413", writer.logs[0].BackendStatusCode)
+	}
+}
+
 func TestApplyAccessLogBackendStatusPatchesTrace(t *testing.T) {
 	const instanceID = "patch-backend-status"
 	writer := newCaptureAccessWriter()
