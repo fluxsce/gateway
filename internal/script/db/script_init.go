@@ -599,8 +599,22 @@ func executeSQLScriptByStatements(ctx context.Context, historyConn database.Data
 			stmtToExec = escapeColonsInStringLiteralsForOracle(stmtToExec)
 		}
 
+		// 表、索引、列已经在库里时直接跳过，避免先执行再报对象已存在。
+		if skip, reason := skipExistingDDL(ctx, targetConn, driver, stmtToExec); skip {
+			logger.Info("对象已存在或不需要再执行，跳过",
+				"script", scriptName,
+				"statement_index", i+1,
+				"statement_type", stmtType,
+				"statement_hash", stmtHash,
+				"reason", reason,
+				"statement_preview", truncateString(stmt, 200))
+			recordStatementExecution(ctx, historyConn, driver, scriptName, stmtHash, stmtType, stmt, "ALREADY_EXISTS", 0, reason)
+			skippedCount++
+			continue
+		}
+
 		startTime := time.Now()
-		_, err = targetConn.Exec(ctx, stmtToExec, nil, false)
+		_, err = targetConn.Exec(database.WithInitSQL(ctx), stmtToExec, nil, false)
 		duration := time.Since(startTime)
 
 		if err != nil {

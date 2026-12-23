@@ -97,3 +97,10 @@ CREATE TABLE `HUB_GW_ACCESS_LOG` (
 
 -- 清理按实例等值 + 开始时间范围定位过期行。时间在前的 idx_HUB_GW_ACCESS_LOG_time_instance 不能按实例 seek。
 CREATE INDEX `idx_HUB_GW_ACCESS_LOG_instance_time` ON `HUB_GW_ACCESS_LOG` (`gatewayInstanceId`, `gatewayStartProcessingTime`);
+
+-- 程序不执行 init.sql。多服务 ID 和名称加长写在本文件，启动即可补上。
+-- serviceName 加长后 utf8mb4 全列索引会超长，先删索引再按前缀重建。
+ALTER TABLE `HUB_GW_ACCESS_LOG` MODIFY COLUMN `serviceDefinitionId` VARCHAR(1000) DEFAULT NULL COMMENT '服务定义ID（支持多服务，逗号分隔）';
+ALTER TABLE `HUB_GW_ACCESS_LOG` DROP INDEX `idx_HUB_GW_ACCESS_LOG_service_name`;
+ALTER TABLE `HUB_GW_ACCESS_LOG` MODIFY COLUMN `serviceName` VARCHAR(1000) DEFAULT NULL COMMENT '服务名称(冗余字段,便于查询显示,支持多服务)';
+ALTER TABLE `HUB_GW_ACCESS_LOG` ADD INDEX `idx_HUB_GW_ACCESS_LOG_service_name` (`serviceName`(255), `gatewayStartProcessingTime`);

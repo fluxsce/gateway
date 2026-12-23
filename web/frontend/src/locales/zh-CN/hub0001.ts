@@ -16,7 +16,6 @@ export default {
     cooldownButton: '{seconds} 秒后重试',
     networkError: '网络错误，请稍后重试',
     otherLoginMethods: '其他登录方式',
-    testAccount: '测试账号：admin / 123456',
     logout: '退出登录',
     logoutSuccess: '您已成功退出登录',
 

@@ -2,7 +2,7 @@
 
 Run official packages on a host. Containers: [Containerized Deployment](./04-container-deployment.md). Source builds: [Development Guide](./02-quick-start.md).
 
-Examples use **3.5.9** and `/opt/gateway`.
+Examples use **3.6.0** and `/opt/gateway`.
 
 ---
 
@@ -33,8 +33,8 @@ Assets on [Releases](https://github.com/fluxsce/gateway/releases):
 No arm64 Oracle or Windows arm64 packages. Archive root is `gateway/`.
 
 ```bash
-wget https://github.com/fluxsce/gateway/releases/download/v3.5.9/gateway-linux-amd64-3.5.9.tar.gz
-sudo tar -xzf gateway-linux-amd64-3.5.9.tar.gz -C /opt
+wget https://github.com/fluxsce/gateway/releases/download/v3.6.0/gateway-linux-amd64-3.6.0.tar.gz
+sudo tar -xzf gateway-linux-amd64-3.6.0.tar.gz -C /opt
 cd /opt/gateway
 ```
 
@@ -107,12 +107,12 @@ For non-container Linux installs, use `scripts/deploy/upgrade-service-linux.sh`.
 
 ```bash
 sudo bash /opt/gateway/scripts/deploy/upgrade-service-linux.sh \
-  /path/to/gateway-linux-amd64-3.5.9.tar.gz
+  /path/to/gateway-linux-amd64-3.6.0.tar.gz
 
 # If the installed tree does not have the script yet:
-tar -xzf gateway-linux-amd64-3.5.9.tar.gz gateway/scripts/deploy/upgrade-service-linux.sh
+tar -xzf gateway-linux-amd64-3.6.0.tar.gz gateway/scripts/deploy/upgrade-service-linux.sh
 sudo bash gateway/scripts/deploy/upgrade-service-linux.sh \
-  gateway-linux-amd64-3.5.9.tar.gz
+  gateway-linux-amd64-3.6.0.tar.gz
 ```
 
 Useful flags: `-d /opt/gateway`, `-y`, `--no-start`. Config backups land in `backup/upgrade-configs-*.tar.gz`.
@@ -135,7 +135,7 @@ Apply `scripts/db/*/patch_*.sql` when [CHANGELOG.md](../../CHANGELOG.md) says so
 ## Compile yourself
 
 ```bash
-./scripts/build/build-centos7.sh --version=3.5.9
+./scripts/build/build-centos7.sh --version=3.6.0
 chmod +x dist/gateway/gateway
 ```
 

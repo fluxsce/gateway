@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+
+## [3.6.0] - 2026-12-23
+
+### 修复
+- **登录语言包不再携带测试账号口令**：`hub0001` 中英文 i18n 删除 `login.testAccount`。生产静态资源未登录即可下载，原先能读到 `admin / 123456`。重新构建并发布前端后，旧哈希文件应随缓存失效。
+- **Oracle 初始化工具市场按钮失败**：`HUB_AUTH_RESOURCE.sql` 里 hub0010 的 8 个按钮原先写成一条多行 `INSERT ... VALUES`，Oracle 不支持，启动报 `ORA-00933`。现改为与其它按钮相同的单行插入。Vastbase Oracle 兼容模式同步修改。已执行过失败初始化的库，重新部署脚本后再启动即可。
+- **各库建表脚本补齐当前列和访问日志字段长度**：新建库的 `CREATE TABLE` 现已包含 `mustChangePwd`、路由后端/重定向/Mock 列、静态托管扩展列。访问日志 `serviceDefinitionId` / `serviceName` 按方言加长：Oracle、Vastbase、Vastbase Oracle 为 1000；SQL Server 为 1000 / 450；MySQL 在表脚本末尾加长，服务名索引改用前缀，避免 utf8mb4 超长。启动不执行 `init.sql`，加长语句写在对应表脚本里。历史库仍靠原来的 `ALTER` 升级。
+- **启动初始化对已有表、列、索引改为先查再跳过**：程序每次启动都会执行目录下全部脚本，包括 `patch_*.sql`。建表、建索引、补列在对象已存在时原先会打出错误日志。现按方言查系统表，已存在或索引已不在则跳过，不再先执行再报错。SQL Server 带 `IF COL_LENGTH` / `IF OBJECT_ID` 的语句同样处理。漏网的已存在错误在启动脚本上下文里记为信息，不再记错误。
+
 ## [3.5.9] - 2026-12-22
 
 ### 新增

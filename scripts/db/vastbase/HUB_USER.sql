@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS HUB_USER (
   lastLoginTime   TIMESTAMP      NULL,
   lastLoginIp     VARCHAR(128)  NULL,
   pwdUpdateTime   TIMESTAMP      NULL,
+  mustChangePwd   VARCHAR(1)    NOT NULL DEFAULT 'N',
   pwdErrorCount   INT           NOT NULL DEFAULT 0,
   lockTime        TIMESTAMP      NULL,
   addTime         TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,

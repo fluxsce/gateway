@@ -16,7 +16,6 @@ export default {
     cooldownButton: 'Retry in {seconds}s',
     networkError: 'Network error, please try again later',
     otherLoginMethods: 'Other login methods',
-    testAccount: 'Test account: admin / 123456',
     logout: 'Logout',
     logoutSuccess: 'You have been logged out successfully',
 

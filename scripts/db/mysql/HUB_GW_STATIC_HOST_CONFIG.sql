@@ -15,6 +15,12 @@ CREATE TABLE `HUB_GW_STATIC_HOST_CONFIG` (
   `enablePrecompress` VARCHAR(1) NOT NULL DEFAULT 'Y' COMMENT '是否出预压缩文件.br/.gz(N否,Y是)',
   `errorPage404` VARCHAR(200) DEFAULT NULL COMMENT '根目录内自定义404页面路径',
   `errorPage403` VARCHAR(200) DEFAULT NULL COMMENT '根目录内自定义403页面路径',
+  `redirectDirectorySlash` VARCHAR(1) NOT NULL DEFAULT 'N' COMMENT '目录缺斜杠是否301到path/(N否,Y是)',
+  `rootTokenExact` VARCHAR(1) NOT NULL DEFAULT 'N' COMMENT '占位符是否只精确匹配第一段(N否,Y是)',
+  `fallbackRoots` TEXT DEFAULT NULL COMMENT '备用查找目录,一行一个,最多3个',
+  `cacheControlByExt` TEXT DEFAULT NULL COMMENT '按扩展名覆盖缓存秒数,如.js=86400',
+  `enableGzip` VARCHAR(1) NOT NULL DEFAULT 'N' COMMENT '无预压缩时是否现场gzip(N否,Y是)',
+  `securityHeaders` TEXT DEFAULT NULL COMMENT '页面安全头,一行一个 名: 值',
   `configPriority` INT NOT NULL DEFAULT 0 COMMENT '配置优先级,数值越小优先级越高',
   `reserved1` VARCHAR(100) DEFAULT NULL COMMENT '预留字段1',
   `reserved2` VARCHAR(100) DEFAULT NULL COMMENT '预留字段2',
@@ -36,7 +42,7 @@ CREATE TABLE `HUB_GW_STATIC_HOST_CONFIG` (
   INDEX `IDX_GW_STATIC_ACTIVE` (`activeFlag`)
 ) ENGINE=InnoDB COMMENT='静态托管配置表 - 路由级本机目录托管,命中后不再转发上游';
 
--- 已建表环境补列（新库 CREATE 已包含，重复执行会报列已存在，可忽略）
+-- 已建表环境补列。新库 CREATE 已包含这些列，启动时列已存在则跳过。
 -- ALTER TABLE `HUB_GW_STATIC_HOST_CONFIG` ADD COLUMN `rewriteRules` TEXT DEFAULT NULL COMMENT '路径重写规则,JSON数组[{mode,from,to}]';
 -- ALTER TABLE `HUB_GW_STATIC_HOST_CONFIG` ADD COLUMN `allowedExtensions` TEXT DEFAULT NULL COMMENT '允许的文件扩展名';
 -- ALTER TABLE `HUB_GW_STATIC_HOST_CONFIG` ADD COLUMN `maxFileSizeBytes` BIGINT NOT NULL DEFAULT 0 COMMENT '单文件大小上限(字节)';

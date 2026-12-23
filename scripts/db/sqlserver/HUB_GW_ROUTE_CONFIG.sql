@@ -18,13 +18,19 @@ CREATE TABLE HUB_GW_ROUTE_CONFIG (
   retryIntervalMs INT NOT NULL DEFAULT 1000,
   
   -- 服务关联字段，直接关联服务定义表
-  serviceDefinitionId VARCHAR(32) DEFAULT NULL,
+  serviceDefinitionId VARCHAR(1000) DEFAULT NULL,
   
   -- 日志配置关联字段
   logConfigId NVARCHAR(32) DEFAULT NULL,
   
   -- 路由元数据，用于存储额外配置信息
   routeMetadata NVARCHAR(MAX) DEFAULT NULL,
+  backendType NVARCHAR(16) DEFAULT N'proxy',
+  redirectStatus INT DEFAULT 0,
+  redirectLocation NVARCHAR(500) DEFAULT NULL,
+  mockStatus INT DEFAULT 200,
+  mockContentType NVARCHAR(128) DEFAULT NULL,
+  mockBody NVARCHAR(MAX) DEFAULT NULL,
   
   -- 注意：使用activeFlag代替enabled字段，保持数据库设计一致性
   -- activeFlag='Y'表示路由启用，activeFlag='N'表示路由禁用

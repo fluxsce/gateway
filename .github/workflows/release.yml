@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version without v prefix (e.g. 3.5.9)
+        description: Release version without v prefix (e.g. 3.6.0)
         required: true
         type: string
       push_images:

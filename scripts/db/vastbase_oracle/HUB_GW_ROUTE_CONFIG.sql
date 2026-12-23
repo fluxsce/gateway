@@ -17,13 +17,19 @@ CREATE TABLE HUB_GW_ROUTE_CONFIG (
   retryIntervalMs NUMBER(10) DEFAULT 1000 NOT NULL, -- 重试间隔(毫秒)
 
   -- 服务关联字段，直接关联服务定义表
-  serviceDefinitionId VARCHAR2(32), -- 关联的服务定义ID
+  serviceDefinitionId VARCHAR2(1000), -- 关联的服务定义ID
 
   -- 日志配置关联字段
   logConfigId VARCHAR2(32), -- 关联的日志配置ID(路由级日志配置)
 
   -- 路由元数据，用于存储额外配置信息
   routeMetadata CLOB, -- 路由元数据,JSON格式,存储Methods等配置
+  backendType VARCHAR2(16) DEFAULT 'proxy', -- 后端类型(proxy服务代理,static本机静态,redirect重定向,mock固定响应)
+  redirectStatus NUMBER(10) DEFAULT 0, -- 重定向状态码(301/302/307/308)
+  redirectLocation VARCHAR2(500), -- 重定向 Location
+  mockStatus NUMBER(10) DEFAULT 200, -- Mock响应状态码
+  mockContentType VARCHAR2(128), -- Mock Content-Type
+  mockBody CLOB, -- Mock响应体
 
   -- 预留字段
   reserved1 VARCHAR2(100), -- 预留字段1

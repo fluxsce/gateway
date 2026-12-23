@@ -13,6 +13,7 @@ func TestIsAlreadyPresentError(t *testing.T) {
 		"Error 1061: Duplicate key name 'idx_route'",
 		"ORA-00001: unique constraint (HUB.PK) violated",
 		"ORA-00955: name is already used by an existing object",
+		"ORA-01430: column being added already exists in table",
 		"There is already an object named 'HUB_GW_ACCESS_LOG' in the database.",
 		"Violation of PRIMARY KEY constraint 'PK'. Cannot insert duplicate key",
 		"UNIQUE constraint failed: HUB_USER.userId",

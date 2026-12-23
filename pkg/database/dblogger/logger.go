@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gateway/pkg/config"
+	"gateway/pkg/database"
 	"gateway/pkg/database/dbtypes"
 	"gateway/pkg/logger"
 )
@@ -83,6 +84,11 @@ func (l *DBLogger) LogSQL(ctx context.Context, operation string, query string, a
 	if err != nil {
 		if config.IsInstanceStopping() && errors.Is(err, context.Canceled) {
 			logger.InfoWithTrace(ctx, operation+"已取消", append(fields, "error", err.Error())...)
+			return
+		}
+		// 启动建库时表、列、索引或种子数据已经在，属于可重复执行，不当成故障。
+		if database.IsInitSQL(ctx) && (database.IsSchemaConflict(err) || database.IsMissingIndex(err)) {
+			logger.InfoWithTrace(ctx, operation+"跳过已存在对象", append(fields, "error", err.Error())...)
 			return
 		}
 		logger.ErrorWithTrace(ctx, operation+"错误", append(fields, "error", err.Error())...)

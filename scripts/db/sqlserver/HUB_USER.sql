@@ -18,6 +18,7 @@ CREATE TABLE HUB_USER (
     lastLoginTime   DATETIME2      NULL,
     lastLoginIp     NVARCHAR(128)  NULL,
     pwdUpdateTime   DATETIME2      NULL,
+    mustChangePwd   NVARCHAR(1)    NOT NULL DEFAULT N'N',
     pwdErrorCount   INT           NOT NULL DEFAULT 0,
     lockTime        DATETIME2      NULL,
     addTime         DATETIME2      NOT NULL DEFAULT GETDATE(),

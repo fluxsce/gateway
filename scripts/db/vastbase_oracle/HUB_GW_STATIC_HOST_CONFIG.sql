@@ -16,6 +16,12 @@ CREATE TABLE HUB_GW_STATIC_HOST_CONFIG (
                                                     enablePrecompress    VARCHAR2(1) DEFAULT 'Y' NOT NULL, -- 是否出预压缩文件.br/.gz
                                                     errorPage404         VARCHAR2(200), -- 根目录内自定义404页面路径
                                                     errorPage403         VARCHAR2(200), -- 根目录内自定义403页面路径
+                                                    redirectDirectorySlash VARCHAR2(1) DEFAULT 'N' NOT NULL, -- 目录缺斜杠是否301到path/
+                                                    rootTokenExact       VARCHAR2(1) DEFAULT 'N' NOT NULL, -- 占位符是否只精确匹配第一段
+                                                    fallbackRoots        CLOB, -- 备用查找目录,一行一个,最多3个
+                                                    cacheControlByExt    CLOB, -- 按扩展名覆盖缓存秒数
+                                                    enableGzip           VARCHAR2(1) DEFAULT 'N' NOT NULL, -- 无预压缩时是否现场gzip
+                                                    securityHeaders      CLOB, -- 页面安全头,一行一个 名: 值
                                                     configPriority       NUMBER(10) DEFAULT 0 NOT NULL, -- 配置优先级,数值越小优先级越高
                                                     reserved1            VARCHAR2(100), -- 预留字段1
                                                     reserved2            VARCHAR2(100), -- 预留字段2

@@ -16,6 +16,7 @@ CREATE TABLE HUB_USER (
     lastLoginTime   DATETIME      NULL     COMMENT '最后登录时间',
     lastLoginIp     VARCHAR(128)  NULL     COMMENT '最后登录IP',
     pwdUpdateTime   DATETIME      NULL     COMMENT '密码最后更新时间',
+    mustChangePwd   VARCHAR(1)    NOT NULL DEFAULT 'N' COMMENT '是否必须修改密码：Y-是，N-否',
     pwdErrorCount   INT           NOT NULL DEFAULT 0 COMMENT '密码错误次数',
     lockTime        DATETIME      NULL     COMMENT '账号锁定时间',
     addTime         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

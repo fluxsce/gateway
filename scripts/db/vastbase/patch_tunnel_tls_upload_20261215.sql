@@ -1,5 +1,5 @@
 -- 隧道 TLS：客户端 CA；服务端/静态服务证书改为可存 PEM 内容（前端上传）
--- 若某列已存在，对应语句会报错，可忽略后继续
+-- 历史库升级补列。列已存在时启动会跳过。
 ALTER TABLE `HUB_TUNNEL_CLIENT`
   ADD COLUMN `tlsCaFile` VARCHAR(255) DEFAULT NULL COMMENT 'TLS CA上传文件名' AFTER `tlsEnable`;
 ALTER TABLE `HUB_TUNNEL_CLIENT`

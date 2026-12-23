@@ -6,8 +6,8 @@ CREATE TABLE HUB_GW_ACCESS_LOG (
                                    gatewayNodeIp VARCHAR2(50) NOT NULL,
                                    routeConfigId VARCHAR2(32),
                                    routeName VARCHAR2(300),
-                                   serviceDefinitionId VARCHAR2(32),
-                                   serviceName VARCHAR2(300),
+                                   serviceDefinitionId VARCHAR2(1000),
+                                   serviceName VARCHAR2(1000),
                                    proxyType VARCHAR2(50),
                                    logConfigId VARCHAR2(32),
 
@@ -94,5 +94,9 @@ CREATE INDEX idx_gw_log_route_name ON HUB_GW_ACCESS_LOG (routeName, gatewayStart
 CREATE INDEX idx_gw_log_service_name ON HUB_GW_ACCESS_LOG (serviceName, gatewayStartProcessingTime);
 CREATE INDEX idx_gw_log_status_time ON HUB_GW_ACCESS_LOG (gatewayStatusCode, gatewayStartProcessingTime);
 CREATE INDEX idx_gw_log_proxy_type ON HUB_GW_ACCESS_LOG (proxyType, gatewayStartProcessingTime);
+
+-- 程序不执行 init.sql。多服务 ID 和名称加长写在本文件，启动即可补上。
+ALTER TABLE HUB_GW_ACCESS_LOG MODIFY serviceDefinitionId VARCHAR2(1000);
+ALTER TABLE HUB_GW_ACCESS_LOG MODIFY serviceName VARCHAR2(1000);
 
 

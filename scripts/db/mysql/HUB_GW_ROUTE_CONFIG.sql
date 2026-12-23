@@ -23,6 +23,12 @@ CREATE TABLE `HUB_GW_ROUTE_CONFIG` (
   
   -- 路由元数据，用于存储额外配置信息
   `routeMetadata` TEXT DEFAULT NULL COMMENT '路由元数据,JSON格式,存储Methods等配置',
+  `backendType` VARCHAR(16) DEFAULT 'proxy' COMMENT '后端类型(proxy服务代理,static本机静态,redirect重定向,mock固定响应)',
+  `redirectStatus` INT DEFAULT 0 COMMENT '重定向状态码(301/302/307/308)，backendType=redirect 时使用',
+  `redirectLocation` VARCHAR(500) DEFAULT NULL COMMENT '重定向 Location，相对路径或 http(s) URL',
+  `mockStatus` INT DEFAULT 200 COMMENT 'Mock响应状态码(100-599)，backendType=mock 时使用',
+  `mockContentType` VARCHAR(128) DEFAULT NULL COMMENT 'Mock Content-Type，空则 application/json; charset=utf-8',
+  `mockBody` TEXT DEFAULT NULL COMMENT 'Mock响应体，1xx/204/304 必须为空',
   
   -- 注意：使用activeFlag代替enabled字段，保持数据库设计一致性
   -- activeFlag='Y'表示路由启用，activeFlag='N'表示路由禁用

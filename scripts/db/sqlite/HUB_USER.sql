@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS HUB_USER (
     lastLoginTime DATETIME,
     lastLoginIp TEXT,
     pwdUpdateTime DATETIME,
+    mustChangePwd TEXT NOT NULL DEFAULT 'N',
     pwdErrorCount INTEGER NOT NULL DEFAULT 0,
     lockTime DATETIME,
     addTime DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

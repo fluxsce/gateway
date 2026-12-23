@@ -17,6 +17,7 @@ CREATE TABLE HUB_USER (
                           lastLoginTime   DATE,                                  -- 最后登录时间
                           lastLoginIp     VARCHAR2(128),                         -- 最后登录IP
                           pwdUpdateTime   DATE,                                  -- 密码最后更新时间
+                          mustChangePwd   CHAR(1)        DEFAULT 'N' NOT NULL,  -- 是否必须修改密码：Y-是，N-否
                           pwdErrorCount   NUMBER(10)     DEFAULT 0 NOT NULL,    -- 密码错误次数
                           lockTime        DATE,                                  -- 账号锁定时间
                           addTime         DATE           DEFAULT SYSDATE NOT NULL, -- 创建时间
